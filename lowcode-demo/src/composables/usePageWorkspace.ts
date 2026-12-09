@@ -1,0 +1,207 @@
+// 【新增 2026-10-30】服务端页面/版本会话：与画布本地撤销历史分开。
+import { computed, ref } from 'vue'
+import type { useEditorStore } from '../store/editor'
+import type { WorkspaceSnapshot } from '../types/workspace'
+import { api, ApiError, type ApiResponse, type PageDetail, type PageMeta, type VersionDetail, type VersionMeta } from '../api/client'
+
+type Editor = ReturnType<typeof useEditorStore>
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+function dataOf<T>(response: ApiResponse<T>): T {
+  if (response.data === undefined) throw new Error('后端未返回数据')
+  return response.data
+}
+function validPage(page: PageDetail) {
+  if (!Number.isInteger(page.version) || page.version < 1 || !Array.isArray(page.schema)) {
+    throw new Error('页面缺少有效版本号或 Schema，请确认连接的是新 Python 后端')
+  }
+  return page
+}
+
+export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) => boolean = text => window.confirm(text)) {
+  const currentPage = ref<PageMeta | null>(null)
+  const baseline = ref('[]')
+  const pageList = ref<PageMeta[]>([])
+  const versions = ref<VersionMeta[]>([])
+  const versionDetail = ref<VersionDetail | null>(null)
+  const busy = ref(false)
+  const listLoading = ref(false)
+  const versionsLoading = ref(false)
+  const previewLoading = ref(false)
+  const error = ref('')
+  const success = ref('')
+  const conflict = ref(false)
+  const fingerprint = () => JSON.stringify(editor.components)
+  const dirty = computed(() => fingerprint() !== baseline.value)
+  let listRequest = 0, historyRequest = 0, previewRequest = 0
+
+  function clearFeedback() { error.value = ''; success.value = ''; conflict.value = false }
+  function fail(cause: unknown, mayConflict = false) {
+    error.value = cause instanceof Error ? cause.message : '请求失败，请重试'
+    conflict.value = mayConflict && cause instanceof ApiError && cause.status === 409
+  }
+  function setMeta(page: PageDetail, savedSchema = page.schema) {
+    currentPage.value = { id: page.id, name: page.name, description: page.description, version: page.version, createdAt: page.createdAt, updatedAt: page.updatedAt }
+    baseline.value = JSON.stringify(savedSchema)
+  }
+  function applyPage(page: PageDetail) {
+    validPage(page)
+    editor.loadDocument(page.schema)
+    setMeta(page)
+    versions.value = []; versionDetail.value = null
+    historyRequest++; previewRequest++
+    versionsLoading.value = false; previewLoading.value = false
+  }
+
+  /** 本地恢复沿用草稿的原始基线，不能用服务器最新版本号冒充编辑基线。 */
+  function loadLocalSnapshot(snapshot: WorkspaceSnapshot) {
+    editor.loadDocument(snapshot.schema)
+    currentPage.value = snapshot.page
+    baseline.value = snapshot.baseline
+    versions.value = []
+    versionDetail.value = null
+    historyRequest++
+    previewRequest++
+    versionsLoading.value = false
+    previewLoading.value = false
+    clearFeedback()
+  }
+  const allowDiscard = () => !dirty.value || confirmLeave('当前画布有未保存内容。继续将放弃这些内容，是否继续？')
+
+  async function refreshPages() {
+    const ticket = ++listRequest
+    listLoading.value = true
+    try {
+      const pages = dataOf(await api.pages.list())
+      if (ticket === listRequest) pageList.value = pages
+      return true
+    } catch (cause) {
+      if (ticket === listRequest) fail(cause)
+      return false
+    } finally { if (ticket === listRequest) listLoading.value = false }
+  }
+
+  async function openPage(id: string) {
+    if (busy.value || !allowDiscard()) return false
+    const before = fingerprint()
+    busy.value = true; clearFeedback()
+    try {
+      const page = validPage(dataOf(await api.pages.get(id)))
+      // 【新增】读取期间仍出现编辑时，再次询问，避免迟到响应覆盖刚输入的数据。
+      if (before !== fingerprint() && !confirmLeave('读取期间画布发生了修改，仍然加载服务器内容吗？')) return false
+      applyPage(page); success.value = '页面已加载，当前版本 v' + page.version
+      return true
+    } catch (cause) { fail(cause); return false } finally { busy.value = false }
+  }
+
+  function newPage() {
+    if (busy.value || !allowDiscard()) return false
+    editor.loadDocument([])
+    currentPage.value = null; baseline.value = '[]'
+    versions.value = []; versionDetail.value = null
+    historyRequest++; previewRequest++
+    versionsLoading.value = false; previewLoading.value = false
+    clearFeedback(); success.value = '已创建空白页面'
+    return true
+  }
+
+  async function createPage(name: string, description: string) {
+    if (busy.value) return false
+    if (!name.trim()) { error.value = '请输入页面名称'; return false }
+    busy.value = true; clearFeedback()
+    const submitted = clone(editor.components)
+    try {
+      const page = validPage(dataOf(await api.pages.create({ name: name.trim(), description: description.trim(), schema: submitted })))
+      // 【新增】以本次提交快照为已保存基线，不吞掉请求期间出现的新编辑。
+      setMeta(page, submitted)
+      versions.value = []; versionDetail.value = null
+      historyRequest++; previewRequest++
+      versionsLoading.value = false; previewLoading.value = false
+      success.value = '新页面已保存，版本 v' + page.version
+      await refreshPages()
+      return true
+    } catch (cause) { fail(cause); return false } finally { busy.value = false }
+  }
+
+  async function savePage() {
+    if (busy.value || !currentPage.value) return false
+    busy.value = true; clearFeedback()
+    const id = currentPage.value.id
+    const expectedVersion = currentPage.value.version
+    const submitted = clone(editor.components)
+    try {
+      const page = validPage(dataOf(await api.pages.update(id, { schema: submitted, expectedVersion })))
+      setMeta(page, submitted)
+      success.value = '保存成功，当前版本 v' + page.version
+      await refreshPages()
+      return true
+    } catch (cause) { fail(cause, true); return false } finally { busy.value = false }
+  }
+
+  async function removePage(record: PageMeta) {
+    if (busy.value) return false
+    const isCurrent = currentPage.value?.id === record.id
+    if (isCurrent && !allowDiscard()) return false
+    const expectedVersion = isCurrent ? currentPage.value!.version : record.version
+    if (!Number.isInteger(expectedVersion)) { error.value = '列表缺少版本号，请刷新并确认连接 Python 后端'; return false }
+    busy.value = true; clearFeedback()
+    try {
+      await api.pages.delete(record.id, expectedVersion)
+      if (isCurrent) {
+        editor.loadDocument([]); currentPage.value = null; baseline.value = '[]'
+        versions.value = []; versionDetail.value = null; historyRequest++; previewRequest++
+      }
+      success.value = '页面及历史版本已删除'
+      await refreshPages()
+      return true
+    } catch (cause) { fail(cause, isCurrent); return false } finally { busy.value = false }
+  }
+
+  async function loadVersions() {
+    if (!currentPage.value) return
+    const id = currentPage.value.id, ticket = ++historyRequest
+    versionsLoading.value = true
+    try {
+      const rows = dataOf(await api.versions.list(id))
+      if (ticket === historyRequest && currentPage.value?.id === id) versions.value = rows
+    } catch (cause) { if (ticket === historyRequest) fail(cause) }
+    finally { if (ticket === historyRequest) versionsLoading.value = false }
+  }
+
+  async function previewVersion(version: number) {
+    if (!currentPage.value) return
+    const id = currentPage.value.id, ticket = ++previewRequest
+    previewLoading.value = true; versionDetail.value = null
+    try {
+      const detail = dataOf(await api.versions.get(id, version))
+      if (ticket === previewRequest && currentPage.value?.id === id) versionDetail.value = detail
+    } catch (cause) { if (ticket === previewRequest) fail(cause) }
+    finally { if (ticket === previewRequest) previewLoading.value = false }
+  }
+
+  async function restoreVersion(version: number) {
+    if (busy.value || !currentPage.value) return false
+    if (!confirmLeave('恢复会替换当前画布（包括未保存编辑），但保留服务器历史并生成一个新版本。是否继续？')) return false
+    const id = currentPage.value.id, expected = currentPage.value.version, before = fingerprint()
+    busy.value = true; clearFeedback()
+    try {
+      const page = validPage(dataOf(await api.versions.restore(id, version, expected)))
+      if (before === fingerprint()) {
+        applyPage(page)
+        success.value = '已恢复版本 v' + version + '，生成新版本 v' + page.version
+      } else {
+        // 极端情况下恢复请求期间仍有本地写入：保留本地编辑，但记录服务器的新基线。
+        setMeta(page)
+        success.value = '服务器已恢复；请求期间的新本地编辑仍保留在画布，请核对后保存'
+      }
+      await refreshPages()
+      await loadVersions()
+      return true
+    } catch (cause) { fail(cause, true); return false } finally { busy.value = false }
+  }
+
+  return {
+    baseline, loadLocalSnapshot,
+    currentPage, pageList, versions, versionDetail, busy, listLoading, versionsLoading, previewLoading,
+    error, success, conflict, dirty, refreshPages, openPage, newPage, createPage, savePage, removePage, loadVersions, previewVersion, restoreVersion,
+  }
+}
