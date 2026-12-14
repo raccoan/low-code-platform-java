@@ -1,3 +1,4 @@
+// 打开或保存页面后返回的完整数据，包含还原画布需要的 schema。
 package lowcode.com;
 
 import tools.jackson.databind.JsonNode;

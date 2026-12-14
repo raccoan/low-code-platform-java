@@ -1,13 +1,15 @@
 package lowcode.com;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-//接收前端请求
+//接收前端HTTP请求,调用Service,并决定返回的状态码和JSON
 
 @RestController
 @CrossOrigin(origins = "http://localhost:5173")
@@ -43,4 +45,19 @@ public class PageController {
         }
 
     }
+
+    //前端页面点击保存修改 通过同一个页面id提交新画布
+    @PutMapping("/api/pages/{id}")
+    public ResponseEntity<Map<String,Object>> updatePage(
+            @PathVariable("id") String id,
+            @RequestBody PageUpdateRequest request
+    ){
+        try{
+            PageDetail page = pageService.updatePage(id,request);
+            return ResponseEntity.ok(Map.of("success",true,"data",page));
+        }catch (ResponseStatusException e){
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));
+        }
+    }
+
 }

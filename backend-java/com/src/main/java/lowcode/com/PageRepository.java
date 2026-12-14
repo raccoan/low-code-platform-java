@@ -13,7 +13,7 @@ import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
-//数据库操作
+//数据库操作 使用jdbcTemplate执行页面相关SQL 并把查询结果转换为Java对象
 @Repository
 public class PageRepository {
     private final JdbcTemplate jdbcTemplate;
@@ -67,14 +67,36 @@ public class PageRepository {
         jdbcTemplate.update(sql,id,name,nameKey,description,schemaJson);
     }
 
-    public void insertInitialVersion(String pageId, String schemaJson) {
-        String sql = """
-            INSERT INTO lc_page_versions
-                (id, page_id, version, `schema`, created_at)
-            VALUES (REPLACE(UUID(), '-', ''), ?, 1, ?, UTC_TIMESTAMP())
-            """;
+    public void insertInitialVersion(String pageId,String schemaJson){
+        insertVersion(pageId,1,schemaJson);
+    }
 
-        jdbcTemplate.update(sql, pageId, schemaJson);
+    public void insertVersion(
+            String pageId,
+            int version,
+            String schemaJson
+    ) {
+        String sql = """
+                INSERT INTO lc_page_versions (id,page_id,version,`schema`,created_at)
+                VALUES (REPLACE(UUID(),'-',''),?,?,?,UTC_TIMESTAMP())
+                """;
+        jdbcTemplate.update(sql,pageId,version,schemaJson);
+    }
+
+
+    //带条件的更新
+    //只有数据库里的版本号为expectedVersion才将画布版本+1
+    public int updateSchemaIFVersionMatches(
+            String id,
+            int expectedVersion,
+            String schemaJson
+    ){
+        String sql = """
+                UPDATE lc_pages
+                SET `schema` = ?,revision = revision + 1,updated_at = UTC_TIMESTAMP()
+                WHERE id = ? AND revision = ? 
+                """;
+        return jdbcTemplate.update(sql,schemaJson,id,expectedVersion);
     }
 
 

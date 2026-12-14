@@ -1,11 +1,15 @@
 package lowcode.com;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+
+//处理页面业务规则，用事务协调当前页面和历史版本的写入
 
 @Service
 public class PageService {
@@ -27,8 +31,14 @@ public class PageService {
             if (name.isEmpty() || name.length() > 128){
                throw new IllegalArgumentException("页面名称需要在1~128个字符之间");
             }
-            if (description.length()>2000 || !request.schema().isArray()){
-                throw new IllegalArgumentException("画布schema必须是数组");
+        // 分别校验描述和画布，让前端能收到对应字段的报错。
+            if (description.length() > 2000) {
+                throw new IllegalArgumentException("页面描述不能超过 2000 个字符");
+            }
+
+        // 从左往右判断。schema 为空时，右边的 isArray() 就不会执行。
+            if (request.schema() == null || !request.schema().isArray()) {
+                throw new IllegalArgumentException("画布 schema 必须是数组");
             }
             String pageId = UUID.randomUUID().toString().replace("-","");
             String nameKey = name.toLowerCase(Locale.ROOT);
@@ -38,6 +48,28 @@ public class PageService {
             pageRepository.insertInitialVersion(pageId,schemaJson);
 
             return pageRepository.findById(pageId).orElseThrow(()->new IllegalStateException("新建后未找到页面"));
+    }
+
+    @Transactional
+    public PageDetail updatePage(String id,PageUpdateRequest request){
+            Integer expectedVersion = request.expectedVersion();
+            if (expectedVersion == null || expectedVersion<1){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请提供有效的版本号");
+            }
+            if (request.schema() == null || !request.schema().isArray()){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"画布schema必须是数组");
+            }
+
+            String schemaJson = request.schema().toString();
+            int changed = pageRepository.updateSchemaIFVersionMatches(id,expectedVersion,schemaJson);
+            if (changed==0){
+                if (pageRepository.findById(id).isEmpty()){
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND,"页面不存在");
+                }
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"页面已被修改，请重新加载后保存");
+            }
+            pageRepository.insertVersion(id,expectedVersion+1,schemaJson);
+            return pageRepository.findById(id).orElseThrow(()->new IllegalStateException("保存后未找到页面"));
     }
 
 
