@@ -15,6 +15,6 @@ public class DatabaseController {
     @GetMapping("/ready")
     public Map<String,Object> ready(){
         String database  = jdbcTemplate.queryForObject("SELECT DATABASE()",String.class);
-        return Map.of("succese",true,"database",database);
+        return Map.of("success",true,"database",database);
     }
 }
