@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
+//数据库操作
 @Repository
 public class PageRepository {
     private final JdbcTemplate jdbcTemplate;
@@ -48,6 +49,35 @@ public class PageRepository {
         },id);
         return pages.stream().findFirst();
     }
+
+    public void insertPage(
+            String id,
+            String name,
+            String nameKey,
+            String description,
+            String schemaJson
+
+    ){
+        String sql = """
+                INSERT INTO lc_pages
+                    (id,name,name_key,description,`schema`,revision,created_at,updated_at)
+                VALUES(?,?,?,?,?,1,UTC_TIMESTAMP(),UTC_TIMESTAMP())
+                
+                """;
+        jdbcTemplate.update(sql,id,name,nameKey,description,schemaJson);
+    }
+
+    public void insertInitialVersion(String pageId, String schemaJson) {
+        String sql = """
+            INSERT INTO lc_page_versions
+                (id, page_id, version, `schema`, created_at)
+            VALUES (REPLACE(UUID(), '-', ''), ?, 1, ?, UTC_TIMESTAMP())
+            """;
+
+        jdbcTemplate.update(sql, pageId, schemaJson);
+    }
+
+
 
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {
         return new PageMeta(

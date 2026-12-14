@@ -172,7 +172,7 @@ test('旧Node响应缺少version时拒绝载入', async () => {
   api.pages.get = async () => ok({ ...page(), version: undefined })
   assert.equal(await w.openPage('p1'), false)
   assert.equal(w.currentPage.value, null)
-  assert.match(w.error.value, /Python/)
+  assert.match(w.error.value, /version 和 schema/)
 })
 
 // 【新增】直接执行真实client.ts，验证PUT/restore/DELETE参数和HTTP错误状态。

@@ -1,12 +1,13 @@
 package lowcode.com;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import  org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+
+//接收前端请求
 
 @RestController
 @CrossOrigin(origins = "http://localhost:5173")
@@ -28,5 +29,18 @@ public class PageController {
             return ResponseEntity.status(404).body(Map.of("success",false,"message","页面不存在"));
         }
         return ResponseEntity.ok(Map.of("success",true,"data",page.get()));
+    }
+
+    @PostMapping("/api/pages")
+    public ResponseEntity<Map<String,Object>> createPage(@RequestBody PageCreateRequest request){
+        try{
+            PageDetail page = pageService.createPage(request);
+            return ResponseEntity.status(201).body(Map.of("success",true,"data",page));
+        }catch (IllegalArgumentException e){
+            return ResponseEntity.badRequest().body(Map.of("success",false,"message",e.getMessage()));
+        }catch (DuplicateKeyException e){
+            return ResponseEntity.status(409).body(Map.of("success",false,"message","页面名称已存在"));
+        }
+
     }
 }

@@ -5,7 +5,7 @@ import type { PageDetail } from '../../src/api/client'
 async function mockBackend(page: Page) {
   const pages = new Map<string, PageDetail>()
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Content-Type' }
-  await page.route('http://127.0.0.1:3001/api/**', async route => {
+  await page.route('http://localhost:8080/api/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (request.method() === 'OPTIONS') {

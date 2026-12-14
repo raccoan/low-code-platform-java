@@ -1,7 +1,7 @@
 import type { ComponentSchema } from '../schema/components'
 
-// 本地联调 Java 后端时，通过 VITE_API_BASE_URL 指定接口地址。
-export const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:3001/api').replace(/\/$/, '')
+// 默认连接本地 Spring Boot；启动 Vite 前可用 VITE_API_BASE_URL 覆盖。
+export const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api').replace(/\/$/, '')
 export interface PageMeta { id: string; name: string; description: string; createdAt: string; updatedAt: string; version: number }
 export interface PageDetail extends PageMeta { schema: ComponentSchema[] }
 export interface VersionMeta { id: string; version: number; createdAt: string }

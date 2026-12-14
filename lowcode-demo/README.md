@@ -9,7 +9,7 @@ npm ci
 npm run dev
 ```
 
-按终端输出打开地址，应用部署基路径为 `/lowcodeDemo/`。页面和版本功能使用同级目录 `../lowcode-python-backend`，默认 API 为 `http://127.0.0.1:3001/api`，可通过 `VITE_API_BASE_URL` 覆盖；前端改地址后需要重新启动或构建。
+按终端输出打开地址，应用部署基路径为 `/lowcodeDemo/`。页面和版本 API 默认指向使用本地配置启动的 Java 后端 `../backend-java/com`，地址为 `http://localhost:8080/api`。如需连接其他后端，可以在启动 Vite 前设置 `VITE_API_BASE_URL`。
 
 ```bash
 npm run build
