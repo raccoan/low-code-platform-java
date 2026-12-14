@@ -6,13 +6,14 @@ import { api, ApiError, type ApiResponse, type PageDetail, type PageMeta, type V
 
 type Editor = ReturnType<typeof useEditorStore>
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
+// 页面接口约定将成功响应的业务数据放在 data 字段。
 function dataOf<T>(response: ApiResponse<T>): T {
   if (response.data === undefined) throw new Error('后端未返回数据')
   return response.data
 }
 function validPage(page: PageDetail) {
   if (!Number.isInteger(page.version) || page.version < 1 || !Array.isArray(page.schema)) {
-    throw new Error('页面缺少有效版本号或 Schema，请确认连接的是新 Python 后端')
+    throw new Error('页面响应缺少有效版本号或画布数据，请检查后端返回的 version 和 schema')
   }
   return page
 }

@@ -1,6 +1,6 @@
 import type { ComponentSchema } from '../schema/components'
 
-// 【新增 2026-10-30】对接 Python 后端；本机地址可由环境变量覆盖。
+// 本地联调 Java 后端时，通过 VITE_API_BASE_URL 指定接口地址。
 export const BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:3001/api').replace(/\/$/, '')
 export interface PageMeta { id: string; name: string; description: string; createdAt: string; updatedAt: string; version: number }
 export interface PageDetail extends PageMeta { schema: ComponentSchema[] }
@@ -17,7 +17,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiR
     ...options, headers: { 'Content-Type': 'application/json', ...options.headers },
   })
   let result: ApiResponse<T>
-  try { result = await response.json() } catch { throw new ApiError('后端返回非 JSON 数据，请检查是否启动了 Python 服务', response.status) }
+  try { result = await response.json() } catch { throw new ApiError('后端返回非 JSON 数据，请检查 API 地址和后端服务是否已启动', response.status) }
   if (!response.ok || !result.success) throw new ApiError(result.message || '请求失败：' + response.status, response.status)
   return result
 }
