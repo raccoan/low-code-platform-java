@@ -38,7 +38,10 @@ public class PageController {
         try{
             PageDetail page = pageService.createPage(request);
             return ResponseEntity.status(201).body(Map.of("success",true,"data",page));
-        }catch (IllegalArgumentException e){
+        }catch (ResponseStatusException e){
+            return ResponseEntity.status((e.getStatusCode())).body(Map.of("success",false,"message",e.getReason()));
+        }
+        catch (IllegalArgumentException e){
             return ResponseEntity.badRequest().body(Map.of("success",false,"message",e.getMessage()));
         }catch (DuplicateKeyException e){
             return ResponseEntity.status(409).body(Map.of("success",false,"message","页面名称已存在"));

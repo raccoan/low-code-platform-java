@@ -14,8 +14,12 @@ import java.util.UUID;
 @Service
 public class PageService {
         private final PageRepository pageRepository;
-        public PageService(PageRepository pageRepository){
+
+        private final PageSchemaValidator schemaValidator;
+        public PageService(PageRepository pageRepository,PageSchemaValidator schemaValidator ){
+
             this.pageRepository = pageRepository;
+            this.schemaValidator = schemaValidator;
         }
         public List<PageMeta> listPages(){
             return pageRepository.findAll();
@@ -36,10 +40,9 @@ public class PageService {
                 throw new IllegalArgumentException("页面描述不能超过 2000 个字符");
             }
 
-        // 从左往右判断。schema 为空时，右边的 isArray() 就不会执行。
-            if (request.schema() == null || !request.schema().isArray()) {
-                throw new IllegalArgumentException("画布 schema 必须是数组");
-            }
+        // 检验schema
+            schemaValidator.validateRootComponents(request.schema());
+
             String pageId = UUID.randomUUID().toString().replace("-","");
             String nameKey = name.toLowerCase(Locale.ROOT);
             String schemaJson = request.schema().toString();
@@ -49,6 +52,7 @@ public class PageService {
 
             return pageRepository.findById(pageId).orElseThrow(()->new IllegalStateException("新建后未找到页面"));
     }
+
 
     @Transactional
     public PageDetail updatePage(String id,PageUpdateRequest request){
