@@ -73,5 +73,18 @@ public class PageController {
 
     }
 
+//    查看版本schema 获得前端页面传来的pageId和version 返回对应的快照
+    @GetMapping("/api/versions/page/{pageId}/{version}")
+    public ResponseEntity<Map<String,Object>> getVersionDetail(
+            @PathVariable("pageId") String pageId,
+            @PathVariable("version") int version
+    ){
+        Optional<VersionDetail> detail = pageService.getVersionDetail(pageId,version);
+        if (detail.isEmpty()){
+            return ResponseEntity.status(404).body(Map.of("success",false,"message","页面版本不存在"));
+        }
+        return ResponseEntity.ok(Map.of("success",true,"data",detail.get()));
+
+    }
 
 }

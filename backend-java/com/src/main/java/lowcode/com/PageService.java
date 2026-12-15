@@ -79,5 +79,10 @@ public class PageService {
             return Optional.of(pageRepository.findVersionByPageId(pageId));
     }
 
+//    针对查看版本schema 将pageId和版本号交给reposity查询 将结果返回controller
+    public Optional<VersionDetail> getVersionDetail(String pageId,int version){
+            return pageRepository.findVersionDetail(pageId,version);
+    }
+
 
 }

@@ -122,8 +122,26 @@ public class PageRepository {
         ),pageId);
     }
 
+//    对历史记录查看schema
+public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
+    String sql = """
+            SELECT id,version,created_at,page_id,`schema`
+            FROM lc_page_versions
+            WHERE page_id = ? AND version = ?
+            
+            """;
+    List<VersionDetail> rows = jdbcTemplate.query(sql, (row, rowNumber) ->
+            new VersionDetail(
+                    row.getString("id"),
+                    row.getInt("version"),
+                    row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
+                    row.getString("page_id"),
+                    jsonMapper.readTree(row.getString("schema"))
+            ), pageId, version
+        );
+        return rows.stream().findFirst();
 
-
+    }
 
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {
         return new PageMeta(
