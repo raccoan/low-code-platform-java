@@ -103,5 +103,20 @@ public class PageController {
             }
         }
 
+//        删除页面
+    @DeleteMapping("/api/pages/{id}")
+    public ResponseEntity<Map<String,Object>> deletePage(
+            @PathVariable("id") String id,
+            @RequestParam(name = "expectedVersion",required = false) Integer expectedVersion
+    ){
+        try{
+            pageService.deletePage(id,expectedVersion);
+            return ResponseEntity.ok(Map.of("success",true,"message","删除成功"));
+        }catch(ResponseStatusException e){
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));
+        }
+
+    }
+
 
 }

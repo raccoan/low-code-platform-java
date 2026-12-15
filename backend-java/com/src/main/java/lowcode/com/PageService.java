@@ -94,6 +94,20 @@ public class PageService {
 
     }
 
+//    删除页面
+    public void deletePage(String pageId,Integer expectedVersion){
+            if (expectedVersion==null || expectedVersion<1){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请提供有效版本号");
+            }
+            int deleted = pageRepository.deleteIFVersionMatches(pageId,expectedVersion);
+            if (deleted==1){
+                return;
+            }
+            if (pageRepository.findById(pageId).isEmpty()){
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"页面不存在");
+            }
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"页面已被修改，请刷新后删除");
+    }
 
 
 

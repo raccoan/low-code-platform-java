@@ -143,6 +143,15 @@ public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
 
     }
 
+//    找到需要删除的页面
+    public int deleteIFVersionMatches(String pageId,int expectedVersion){
+        String sql = """
+                DELETE FROM lc_pages
+                WHERE id = ? AND revision = ?
+                """;
+                return jdbcTemplate.update(sql,pageId,expectedVersion);
+    }
+
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {
         return new PageMeta(
                 row.getString("id"),
