@@ -84,5 +84,17 @@ public class PageService {
             return pageRepository.findVersionDetail(pageId,version);
     }
 
+//    前端页面点击恢复版本 读取历史指定画布 并保存为最新的当前版本
+
+    @Transactional
+    public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
+            VersionDetail snapshot = pageRepository.findVersionDetail(pageId,version).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"页面版本不存在"));
+            PageUpdateRequest update = new PageUpdateRequest(snapshot.schema(),request.expectedVersion());
+            return updatePage(pageId,update);
+
+    }
+
+
+
 
 }

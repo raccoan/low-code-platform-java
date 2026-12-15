@@ -87,4 +87,21 @@ public class PageController {
 
     }
 
+
+//    恢复历史版本 接收VUE请求
+    @PostMapping("/api/versions/page/{pageId}/{version}/restore")
+    public ResponseEntity<Map<String,Object>> restoreVersion(
+            @PathVariable("pageId") String pageId,
+            @PathVariable("version") int version,
+            @RequestBody VersionRestoreRequest request
+    ){
+        try{
+            PageDetail page = pageService.restoreVersion(pageId,version,request);
+            return ResponseEntity.ok(Map.of("success",true,"data",page));
+        } catch(ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));
+            }
+        }
+
+
 }
