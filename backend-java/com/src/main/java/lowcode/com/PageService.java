@@ -72,5 +72,12 @@ public class PageService {
             return pageRepository.findById(id).orElseThrow(()->new IllegalStateException("保存后未找到页面"));
     }
 
+    public Optional<List<VersionMeta>> listVersions(String pageId){
+            if (!pageRepository.existsById(pageId)){
+                return Optional.empty();
+            }
+            return Optional.of(pageRepository.findVersionByPageId(pageId));
+    }
+
 
 }

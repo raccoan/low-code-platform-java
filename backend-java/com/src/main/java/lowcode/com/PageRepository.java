@@ -99,6 +99,30 @@ public class PageRepository {
         return jdbcTemplate.update(sql,schemaJson,id,expectedVersion);
     }
 
+//    通过主键查询页面是否存在
+    public boolean existsById(String pageId){
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM lc_pages WHERE id = ?",Integer.class,pageId
+        );
+        return count!=null && count>0;
+    }
+
+//    查指定最新版本 最新在前
+    public List<VersionMeta> findVersionByPageId(String pageId){
+        String sql = """
+                SELECT id,version,created_at
+                FROM lc_page_versions
+                WHERE page_id = ?
+                ORDER BY version DESC
+                """;
+        return jdbcTemplate.query(sql,(row,rowNumber)->new VersionMeta(
+                row.getString("id"),
+                row.getInt("version"),
+                row.getObject("created_at",LocalDateTime.class).toInstant(ZoneOffset.UTC).toString()
+        ),pageId);
+    }
+
+
 
 
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {

@@ -60,4 +60,18 @@ public class PageController {
         }
     }
 
+//    前端页面打开历史版本显示 把当前页面page_id放进URL
+    @GetMapping("/api/versions/page/{pageId}")
+    public ResponseEntity<Map<String,Object>> listVersinos(
+            @PathVariable("pageId") String pageId
+            ){
+        Optional<List<VersionMeta>> versions = pageService.listVersions(pageId);
+        if (versions.isEmpty()){
+            return ResponseEntity.status(404).body(Map.of("success",false,"message","页面不存在"));
+        }
+        return ResponseEntity.ok(Map.of("success",true,"data",versions.get()));
+
+    }
+
+
 }
