@@ -77,6 +77,9 @@ test('旧版本草稿恢复后显示冲突且不会覆盖服务器新版', async
   server.schema = [{ id: 'remote', type: 'text', props: { text: '服务器新版' }, children: [] }]
   page.on('dialog', dialog => dialog.accept())
   await page.reload()
+  // 刷新先打开同一张服务器页面，未保存的旧草稿仍由用户确认后恢复。
+  await expect(page.locator('.page-identity b')).toHaveText('版本恢复测试')
+  await expect(page.locator('[data-component-id]')).toContainText('服务器新版')
   await page.getByRole('button', { name: /本地草稿/ }).click()
   await page.getByRole('button', { name: '恢复', exact: true }).click()
   await expect(page.getByText(/草稿基于 v1，服务器当前为 v2/)).toBeVisible()

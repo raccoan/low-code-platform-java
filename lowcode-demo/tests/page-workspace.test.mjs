@@ -160,12 +160,46 @@ test('迟到历史详情不串入新页面', async () => {
   await task
   assert.equal(w.versionDetail.value, null)
 })
-test('删除当前页面带读取版本而非列表新版', async () => {
+test('列表已更新时旧画布必须重新打开，才能删除当前页面', async () => {
+  const { w, api, editor, calls } = setup()
+  await w.openPage('p1')
+  api.pages.list = async () => ok([page(9)])
+  await w.refreshPages()
+  assert.equal(await w.removePage(w.pageList.value[0]), false)
+  assert.equal(w.currentPage.value.version, 1)
+  assert.equal(editor.components[0].props.text, 'old')
+  assert.deepEqual(calls, [])
+  assert.match(w.error.value, /v1.*v9.*重新加载/)
+
+  api.pages.get = async () => ok(page(9, 'latest'))
+  await w.openPage('p1')
+  assert.equal(w.currentPage.value.version, 9)
+  assert.equal(await w.removePage(w.pageList.value[0]), true)
+  assert.deepEqual(calls, [['delete', 'p1', 9]])
+  assert.equal(w.currentPage.value, null)
+})
+
+test('删除未打开的页面使用对应列表行的版本', async () => {
   const { w, calls } = setup()
   await w.openPage('p1')
-  await w.removePage(page(9))
-  assert.deepEqual(calls[0], ['delete', 'p1', 1])
-  assert.equal(w.currentPage.value, null)
+  assert.equal(await w.removePage(page(9, 'other', 'p2')), true)
+  assert.deepEqual(calls, [['delete', 'p2', 9]])
+  assert.equal(w.currentPage.value.id, 'p1')
+})
+
+test('服务端在列表刷新后又更新时，409 保留画布并提示重新打开', async () => {
+  const { w, api, editor, calls } = setup()
+  await w.openPage('p1')
+  api.pages.delete = async (id, expected) => {
+    calls.push(['delete', id, expected])
+    throw new MockApiError('页面已被修改，请刷新后删除', 409)
+  }
+  assert.equal(await w.removePage(page(1)), false)
+  assert.deepEqual(calls, [['delete', 'p1', 1]])
+  assert.equal(w.currentPage.value.id, 'p1')
+  assert.equal(editor.components[0].props.text, 'old')
+  assert.equal(w.conflict.value, true)
+  assert.match(w.error.value, /重新加载/)
 })
 test('旧Node响应缺少version时拒绝载入', async () => {
   const { w, api } = setup()

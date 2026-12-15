@@ -63,7 +63,9 @@
           <template v-else-if="column.key === 'action'">
             <a-space>
               <a-button type="link" :disabled="w.busy" @click="handleLoad(record.id)">打开</a-button>
-              <a-popconfirm title="永久删除此页面及其全部历史版本？" :disabled="w.busy" @confirm="w.removePage(record)"><a-button type="link" danger :disabled="w.busy">删除</a-button></a-popconfirm>
+              <a-popconfirm title="永久删除此页面及其全部历史版本？" :disabled="w.busy || w.listLoading" @confirm="w.removePage(record)">
+                <a-button type="link" danger :disabled="w.busy || w.listLoading">删除</a-button>
+              </a-popconfirm>
             </a-space>
           </template>
         </template>
@@ -100,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, watch, onMounted, onUnmounted } from 'vue'
 import { PlusOutlined, FolderOpenOutlined, FileAddOutlined, SaveOutlined } from '@ant-design/icons-vue'
 import MaterialPanel from './components/MaterialPanel.vue'
 import CanvasArea from './components/CanvasArea.vue'
@@ -110,12 +112,38 @@ import DraftRecovery from './components/DraftRecovery.vue'
 import { useEditorStore } from './store/editor'
 import { usePageWorkspace } from './composables/usePageWorkspace'
 import { useDraftWorkspace } from './composables/useDraftWorkspace'
+import { BASE_URL } from './api/client'
 
 // 【新增】只调整Ant Design视觉令牌，不更改页面/版本接口。
 const editorTheme = { token: { colorPrimary:'#7563bd', colorInfo:'#7563bd', colorText:'#45485e', colorBorder:'#e7e7ef', borderRadius:8, fontSize:12, controlHeight:33, fontFamily:'Inter, Segoe UI, Microsoft YaHei, sans-serif' } }
 const editorStore = useEditorStore()
 // 【新增】请求状态和版本逻辑独立为组合式函数，便于验证冲突不丢本地编辑。
 const w = reactive(useDraftWorkspace(editorStore, usePageWorkspace(editorStore)))
+
+// 同一个标签页刷新后按 ID 重新加载服务器页面，未保存内容继续由 IndexedDB 草稿管理。
+const lastPageKey = 'lowcode:last-open-page:' + BASE_URL
+function readLastPageId() {
+  try { return window.sessionStorage.getItem(lastPageKey) }
+  catch { return null }
+}
+function rememberPageId(id?: string) {
+  try {
+    if (id) window.sessionStorage.setItem(lastPageKey, id)
+    else window.sessionStorage.removeItem(lastPageKey)
+  } catch { /* 存储不可用时仍能正常编辑和打开页面。 */ }
+}
+watch(() => w.currentPage?.id, rememberPageId, { flush: 'sync' })
+
+async function restorePageOnStartup() {
+  const lastId = readLastPageId()
+  const opened = lastId ? await w.openPage(lastId) : false
+  const listed = await w.refreshPages()
+  // 列表明确找不到该页时才清理记录，暂时离线时下次仍可尝试加载。
+  if (lastId && !opened && listed && readLastPageId() === lastId
+      && !w.pageList.some(page => page.id === lastId)) {
+    rememberPageId()
+  }
+}
 const showSaveModal = ref(false)
 const showLoadModal = ref(false)
 const showVersionsModal = ref(false)
@@ -184,8 +212,8 @@ function beforeUnload(event: BeforeUnloadEvent) {
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
   window.addEventListener('beforeunload', beforeUnload)
-  void w.initializeDrafts()
-  void w.refreshPages()
+  // 草稿会话初始化期间会锁住打开操作，初始化完成后再加载上一页。
+  void w.initializeDrafts().then(restorePageOnStartup)
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)

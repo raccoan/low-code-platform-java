@@ -140,21 +140,35 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
 
   async function removePage(record: PageMeta) {
     if (busy.value) return false
-    const isCurrent = currentPage.value?.id === record.id
-    if (isCurrent && !allowDiscard()) return false
-    const expectedVersion = isCurrent ? currentPage.value!.version : record.version
-    if (!Number.isInteger(expectedVersion)) { error.value = '列表缺少版本号，请刷新并确认连接 Python 后端'; return false }
+    const openedPage = currentPage.value?.id === record.id ? currentPage.value : null
+    // 列表刷新只更新摘要。列表已看到新版时，必须先打开新版画布再删除当前页。
+    if (openedPage && record.version > openedPage.version) {
+      clearFeedback()
+      error.value = `当前画布是 v${openedPage.version}，列表已更新到 v${record.version}。请点击这一行的「打开」，重新加载页面后再删除。`
+      return false
+    }
+    if (openedPage && !allowDiscard()) return false
+    // 当前页使用实际打开的版本。未打开的其他页面使用列表里的版本，后端仍会比较。
+    const expectedVersion = openedPage?.version ?? record.version
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 1) { error.value = '页面缺少有效版本号，请刷新列表后再删除'; return false }
     busy.value = true; clearFeedback()
     try {
       await api.pages.delete(record.id, expectedVersion)
-      if (isCurrent) {
+      if (openedPage) {
         editor.loadDocument([]); currentPage.value = null; baseline.value = '[]'
         versions.value = []; versionDetail.value = null; historyRequest++; previewRequest++
       }
       success.value = '页面及历史版本已删除'
       await refreshPages()
       return true
-    } catch (cause) { fail(cause, isCurrent); return false } finally { busy.value = false }
+    } catch (cause) {
+      fail(cause, openedPage !== null)
+      // 列表和画布都可能在确认后的下一刻过期，最终由服务端的 409 拦截。
+      if (openedPage && conflict.value) {
+        error.value = '页面已被其他地方修改。请点击这一行的「打开」，重新加载页面后再删除。'
+      }
+      return false
+    } finally { busy.value = false }
   }
 
   async function loadVersions() {
