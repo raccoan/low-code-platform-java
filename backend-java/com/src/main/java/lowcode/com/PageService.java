@@ -3,6 +3,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 
 import java.util.List;
 import java.util.Locale;
@@ -54,27 +55,52 @@ public class PageService {
     }
 
 
+    // 来源：Vue 点「保存修改」提交的请求。先校验版本号和新画布，再保存。
     @Transactional
-    public PageDetail updatePage(String id,PageUpdateRequest request){
-            Integer expectedVersion = request.expectedVersion();
-            if (expectedVersion == null || expectedVersion<1){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请提供有效的版本号");
-            }
-            if (request.schema() == null || !request.schema().isArray()){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"画布schema必须是数组");
-            }
+    public PageDetail updatePage(String id, PageUpdateRequest request) {
+        int expectedVersion = requireExpectedVersion(request.expectedVersion());
+        schemaValidator.validateDocument(request.schema());
 
-            String schemaJson = request.schema().toString();
-            int changed = pageRepository.updateSchemaIFVersionMatches(id,expectedVersion,schemaJson);
-            if (changed==0){
-                if (pageRepository.findById(id).isEmpty()){
-                    throw new ResponseStatusException(HttpStatus.NOT_FOUND,"页面不存在");
-                }
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"页面已被修改，请重新加载后保存");
-            }
-            pageRepository.insertVersion(id,expectedVersion+1,schemaJson);
-            return pageRepository.findById(id).orElseThrow(()->new IllegalStateException("保存后未找到页面"));
+        return savePageRevision(id, expectedVersion, request.schema());
     }
+
+    // 保存修改和恢复历史都需要一个有效的版本号，集中在这里检查。
+    private int requireExpectedVersion(Integer expectedVersion) {
+        if (expectedVersion == null || expectedVersion < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "请提供有效的版本号");
+        }
+        return expectedVersion;
+    }
+
+    // 接收已确认的版本号和要保存的画布。成功后把新版本详情交回调用方。
+    private PageDetail savePageRevision(String id, int expectedVersion, JsonNode schema) {
+        // 历史快照可能来自旧数据，保存前仍检查画布的基本数组格式。
+        if (schema == null || !schema.isArray()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "画布 schema 必须是数组");
+        }
+
+        String schemaJson = schema.toString();
+
+        // SQL 同时匹配页面 ID 和旧版本号，防止旧标签页覆盖新内容。
+        int changed = pageRepository.updateSchemaIFVersionMatches(
+                id, expectedVersion, schemaJson);
+
+        if (changed == 0) {
+            if (pageRepository.findById(id).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
+            }
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "页面已被修改，请重新加载后保存");
+        }
+
+        // 当前页面已升到下一版，历史表也写入同一个新版本。
+        pageRepository.insertVersion(id, expectedVersion + 1, schemaJson);
+        return pageRepository.findById(id)
+                .orElseThrow(() -> new IllegalStateException("保存后未找到页面"));
+    }
+
 
     public Optional<List<VersionMeta>> listVersions(String pageId){
             if (!pageRepository.existsById(pageId)){
@@ -93,8 +119,9 @@ public class PageService {
     @Transactional
     public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
             VersionDetail snapshot = pageRepository.findVersionDetail(pageId,version).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"页面版本不存在"));
-            PageUpdateRequest update = new PageUpdateRequest(snapshot.schema(),request.expectedVersion());
-            return updatePage(pageId,update);
+        // 画布来自已保存的历史快照，版本检查使用 Vue 仍在编辑的版本。
+        int expectedVersion = requireExpectedVersion(request.expectedVersion());
+        return savePageRevision(pageId, expectedVersion, snapshot.schema());
 
     }
 
