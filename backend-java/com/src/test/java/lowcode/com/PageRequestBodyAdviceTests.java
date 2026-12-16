@@ -17,7 +17,7 @@ class PageRequestBodyAdviceTests {
     private int createCalls;
 
     // 测试用的 Service。接收 Controller 传来的新建请求，记录调用并返回临时页面。
-    private final PageService pageService = new PageService(null, null) {
+    private final PageService pageService = new PageService(null, null, event -> {}) {
         @Override
         public PageDetail createPage(PageCreateRequest request) {
             createCalls++;

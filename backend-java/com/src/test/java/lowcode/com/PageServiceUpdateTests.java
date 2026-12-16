@@ -50,7 +50,7 @@ class PageServiceUpdateTests {
         };
 
         // 使用真实的 Service 和校验器。空画布合法，所以能走到版本检查。
-        var service = new PageService(repository, new PageSchemaValidator());
+        var service = new PageService(repository, new PageSchemaValidator(), event -> {});
         var request = new PageUpdateRequest(new JsonMapper().readTree("[]"), 2);
 
         var error = assertThrows(ResponseStatusException.class,

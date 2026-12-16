@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 
 //处理页面业务规则，用事务协调当前页面和历史版本的写入
 
@@ -19,11 +20,15 @@ public class PageService {
         private final PageRepository pageRepository;
 
         private final PageSchemaValidator schemaValidator;
-        public PageService(PageRepository pageRepository,PageSchemaValidator schemaValidator ){
-
-            this.pageRepository = pageRepository;
-            this.schemaValidator = schemaValidator;
-        }
+        private final ApplicationEventPublisher eventPublisher;
+        public PageService(
+            PageRepository pageRepository,
+            PageSchemaValidator schemaValidator,
+            ApplicationEventPublisher eventPublisher) {
+        this.pageRepository = pageRepository;
+        this.schemaValidator = schemaValidator;
+        this.eventPublisher = eventPublisher;
+    }
 
     // Vue 打开页面列表时调用。缓存未命中时才执行下面的数据库查询。
     @Cacheable(cacheNames = "page-list", key = "'all'")
@@ -70,7 +75,16 @@ public class PageService {
         int expectedVersion = requireExpectedVersion(request.expectedVersion());
         schemaValidator.validateDocument(request.schema());
 
-        return savePageRevision(id, expectedVersion, request.schema());
+        PageDetail saved = savePageRevision(id, expectedVersion, request.schema());
+
+// 先交给 Spring，等数据库事务提交后再发给 RabbitMQ。
+        eventPublisher.publishEvent(new PageSavedEvent(
+                UUID.randomUUID().toString(),
+                saved.id(),
+                saved.version()
+        ));
+
+        return saved;
     }
 
     // 保存修改和恢复历史都需要一个有效的版本号，集中在这里检查。
