@@ -34,5 +34,7 @@ services:
       - "127.0.0.1:8081:80"
     depends_on:
       - backend
+  redis:
+    image: redis:7.4-alpine
 volumes:
   mysql-data:
