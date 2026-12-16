@@ -39,5 +39,16 @@ services:
       - backend
   redis:
     image: redis:7.4-alpine
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: lowcode_admin
+      RABBITMQ_DEFAULT_PASS: ${LOWCODE_RABBITMQ_PASSWORD:?Set LOWCODE_RABBITMQ_PASSWORD in .env}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
 volumes:
   mysql-data:
+  rabbitmq-data:
