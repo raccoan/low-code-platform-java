@@ -14,6 +14,9 @@ import java.util.Set;
 public class PageSchemaValidator {
 
     private static final int MAX_DEPTH = 12;
+
+    private static final int MAX_JSON_DETPH = 64;
+
     private static final int MAX_COMPONENTS = 2000;
 
 //    被允许的类型type
@@ -36,6 +39,8 @@ public class PageSchemaValidator {
         }
 
         validateComponents(schema, new HashSet<>(), 1);
+//        检查完组件结构 开始检查JSON深度
+        validateJsonDepth(schema,0);
     }
 
     // 校验当前这一层。子层继续使用同一个 seenIds，才能检查跨层重复。
@@ -113,6 +118,18 @@ public class PageSchemaValidator {
                 // 进入下一层，所以深度加一。ID 集合继续沿用。
                 validateComponents(children, seenIds, depth + 1);
             }
+        }
+    }
+
+    private void validateJsonDepth(JsonNode schema, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"JSON数据嵌套过深");
+        }
+        if (!schema.isObject() && !schema.isArray()) {
+            return;
+        }
+        for  (JsonNode component : schema) {
+            validateJsonDepth(component, depth + 1);
         }
     }
 }
