@@ -1,0 +1,16 @@
+services:
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "127.0.0.1:3307:3306"
+    environment:
+      MYSQL_DATABASE: lowcode_java
+      MYSQL_USER: lowcode_app
+      MYSQL_PASSWORD: ${LOWCODE_MYSQL_PASSWORD:?Set LOWCODE_MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${LOWCODE_MYSQL_ROOT_PASSWORD:?Set LOWCODE_MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./backend-java/com/src/main/java/lowcode/com/sql:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  mysql-data:
