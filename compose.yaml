@@ -28,6 +28,11 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-
+  frontend:
+    build: ./lowcode-demo
+    ports:
+      - "127.0.0.1:8081:80"
+    depends_on:
+      - backend
 volumes:
   mysql-data:
