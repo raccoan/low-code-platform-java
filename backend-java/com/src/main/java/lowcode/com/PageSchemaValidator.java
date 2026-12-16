@@ -15,7 +15,7 @@ public class PageSchemaValidator {
 
     private static final int MAX_DEPTH = 12;
 
-    private static final int MAX_JSON_DETPH = 64;
+    private static final int MAX_JSON_DEPTH = 64;
 
     private static final int MAX_COMPONENTS = 2000;
 
@@ -122,7 +122,7 @@ public class PageSchemaValidator {
     }
 
     private void validateJsonDepth(JsonNode schema, int depth) {
-        if (depth > MAX_DEPTH) {
+        if (depth > MAX_JSON_DEPTH) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"JSON数据嵌套过深");
         }
         if (!schema.isObject() && !schema.isArray()) {
