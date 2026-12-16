@@ -16,9 +16,16 @@ public class PageSchemaValidator {
     private static final int MAX_DEPTH = 12;
     private static final int MAX_COMPONENTS = 2000;
 
+//    被允许的类型type
     private static final Set<String> COMPONENT_TYPES = Set.of(
             "button", "input", "row", "col", "chart", "text", "image",
             "select", "datePicker", "textarea", "switch", "radio", "divider"
+    );
+
+    // 当前组件对象允许出现的字段名。
+    // 这些名字用于检查组件这一层，props 和 style 内部有各自的字段。
+    private static final Set<String> ALLOWED_COMPONENT_FIELDS = Set.of(
+            "id", "type", "props", "style", "children"
     );
 
     // 整份画布的入口。每次校验都新建一个集合，记录这份画布用过的 ID。
@@ -71,6 +78,21 @@ public class PageSchemaValidator {
             if (!component.path("props").isObject()) {
                 throw new ResponseStatusException(
                         HttpStatus.UNPROCESSABLE_CONTENT, "组件的 props 必须是对象");
+            }
+
+            // 当前组件来自 Vue 提交的画布。逐个检查这一层的字段名，发现拼错的字段时给出提示。
+            for (String fieldName : component.propertyNames()) {
+                if (!ALLOWED_COMPONENT_FIELDS.contains(fieldName)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.UNPROCESSABLE_CONTENT, "未知组件字段：" + fieldName);
+                }
+            }
+
+// 组件可以省略 style。提供 style 时，前端应提交一个 JSON 对象。
+            JsonNode style = component.get("style");
+            if (style != null && !style.isObject()) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件的 style 必须是对象");
             }
 
             // children 可以省略。提供时必须是数组。
