@@ -41,7 +41,7 @@ public class PageService {
             }
 
         // 检验schema
-            schemaValidator.validateRootComponents(request.schema());
+            schemaValidator.validateDocument(request.schema());
 
             String pageId = UUID.randomUUID().toString().replace("-","");
             String nameKey = name.toLowerCase(Locale.ROOT);

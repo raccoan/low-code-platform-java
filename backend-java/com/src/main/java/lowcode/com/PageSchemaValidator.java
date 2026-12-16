@@ -1,46 +1,96 @@
 package lowcode.com;
 
-//在存入数据库之前进行顶层组件的检验 来自vue页面<保存页面>提交的schema
-
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
+import java.util.HashSet;
 import java.util.Set;
 
+// 来源：Vue「保存页面」提交的 schema，由 PageService 传入。
+// 用途：在写数据库前检查整棵组件树，失败时把 422 和原因交给 Controller。
 @Component
 public class PageSchemaValidator {
-//    检查type
+
+    private static final int MAX_DEPTH = 12;
+    private static final int MAX_COMPONENTS = 2000;
+
     private static final Set<String> COMPONENT_TYPES = Set.of(
             "button", "input", "row", "col", "chart", "text", "image",
             "select", "datePicker", "textarea", "switch", "radio", "divider"
     );
 
-    public void validateRootComponents(JsonNode schema){
-        if (schema == null || !schema.isArray()){
+    // 整份画布的入口。每次校验都新建一个集合，记录这份画布用过的 ID。
+    public void validateDocument(JsonNode schema) {
+        if (schema == null || !schema.isArray()) {
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,"画布schema必须是数组"
-            );
-
-        }
-        //循环检查
-    for (JsonNode node : schema){
-        if(!node.isObject()){
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"画布里的每个组件必须是对象");
-            }
-        String id = node.path("id").stringValue("");
-        String type = node.path("type").stringValue("");
-        if (id.isBlank()){
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"组件必须有非空字符串ID");
-            }
-        if (!COMPONENT_TYPES.contains(type)){
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"组件类型不受支持");
-            }
-        if(!node.path("props").isObject()){
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"组件的props必须是对象");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "画布 schema 必须是数组");
         }
 
+        validateComponents(schema, new HashSet<>(), 1);
+    }
+
+    // 校验当前这一层。子层继续使用同一个 seenIds，才能检查跨层重复。
+    private void validateComponents(JsonNode components, Set<String> seenIds, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "组件嵌套层数超过限制");
+        }
+
+        for (JsonNode component : components) {
+            if (!component.isObject()) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "画布里的每个组件必须是对象");
+            }
+
+            String id = component.path("id").stringValue("");
+            String type = component.path("type").stringValue("");
+
+            if (id.isBlank() || id.codePointCount(0, id.length()) > 128) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件 ID 必须非空且不超过 128 个字符");
+            }
+
+            // add 返回 false，说明这份画布里之前已经出现过这个 ID。
+            if (!seenIds.add(id)) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件 ID 重复：" + id);
+            }
+
+            if (seenIds.size() > MAX_COMPONENTS) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件数量超过限制");
+            }
+
+            if (!COMPONENT_TYPES.contains(type)) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件类型不受支持");
+            }
+
+            if (!component.path("props").isObject()) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "组件的 props 必须是对象");
+            }
+
+            // children 可以省略。提供时必须是数组。
+            JsonNode children = component.get("children");
+            if (children == null) {
+                continue;
+            }
+            if (!children.isArray()) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_CONTENT, "children 必须是数组");
+            }
+            if (children.size() > 0) {
+                if (!"row".equals(type) && !"col".equals(type)) {
+                    throw new ResponseStatusException(
+                            HttpStatus.UNPROCESSABLE_CONTENT, "只有 row 和 col 能包含子组件");
+                }
+
+                // 进入下一层，所以深度加一。ID 集合继续沿用。
+                validateComponents(children, seenIds, depth + 1);
+            }
         }
     }
 }
