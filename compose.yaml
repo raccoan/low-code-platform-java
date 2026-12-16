@@ -25,6 +25,9 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/lowcode_java
       SPRING_DATASOURCE_USERNAME: lowcode_app
       SPRING_DATASOURCE_PASSWORD: ${LOWCODE_MYSQL_PASSWORD:?Set LOWCODE_MYSQL_PASSWORD in .env}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_TIMEOUT: 2s
     depends_on:
       mysql:
         condition: service_healthy

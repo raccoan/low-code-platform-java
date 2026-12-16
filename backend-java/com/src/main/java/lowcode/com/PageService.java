@@ -1,4 +1,6 @@
 package lowcode.com;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,13 +24,19 @@ public class PageService {
             this.pageRepository = pageRepository;
             this.schemaValidator = schemaValidator;
         }
-        public List<PageMeta> listPages(){
-            return pageRepository.findAll();
-        }
-        public Optional<PageDetail> getPage(String id){
+
+    // Vue 打开页面列表时调用。缓存未命中时才执行下面的数据库查询。
+    @Cacheable(cacheNames = "page-list", key = "'all'")
+    public List<PageMeta> listPages() {
+        return pageRepository.findAll();
+    }
+
+    public Optional<PageDetail> getPage(String id){
             return pageRepository.findById(id);
         }
 
+
+    @CacheEvict(cacheNames = "page-list", key = "'all'")
     @Transactional
     public PageDetail createPage(PageCreateRequest request){
             String name = request.name() == null? "" :request.name().strip();
@@ -55,6 +63,7 @@ public class PageService {
     }
 
 
+    @CacheEvict(cacheNames = "page-list", key = "'all'")
     // 来源：Vue 点「保存修改」提交的请求。先校验版本号和新画布，再保存。
     @Transactional
     public PageDetail updatePage(String id, PageUpdateRequest request) {
@@ -117,6 +126,7 @@ public class PageService {
 //    前端页面点击恢复版本 读取历史指定画布 并保存为最新的当前版本
 
     @Transactional
+    @CacheEvict(cacheNames = "page-list", key = "'all'")
     public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
             VersionDetail snapshot = pageRepository.findVersionDetail(pageId,version).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"页面版本不存在"));
         // 画布来自已保存的历史快照，版本检查使用 Vue 仍在编辑的版本。
@@ -125,6 +135,7 @@ public class PageService {
 
     }
 
+    @CacheEvict(cacheNames = "page-list", key = "'all'")
 //    删除页面
     public void deletePage(String pageId,Integer expectedVersion){
             if (expectedVersion==null || expectedVersion<1){
