@@ -15,6 +15,8 @@ import tools.jackson.databind.json.JsonMapper;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 
 @Component
 public class PageSavedMessaging {
@@ -64,7 +66,12 @@ public class PageSavedMessaging {
     }
 
     @RabbitListener(queues = QUEUE)
-    public void consume(String body) {
+    public void consume(
+            String body,
+            @Header(name = AmqpHeaders.MESSAGE_ID, required = false) String messageId) {
+        // 先记下一次处理尝试。即使下面解析 JSON 失败，也能数到这次。
+        log.info("开始处理页面保存消息，messageId={}", messageId);
+
         PageSavedEvent event = jsonMapper.readValue(body, PageSavedEvent.class);
         log.info("收到页面保存事件：eventId={} pageId={} version={}",
                 event.eventId(), event.pageId(), event.version());
