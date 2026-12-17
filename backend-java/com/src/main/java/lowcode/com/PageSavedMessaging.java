@@ -12,6 +12,9 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Declarables;
+import org.springframework.amqp.core.DirectExchange;
 
 @Component
 public class PageSavedMessaging {
@@ -31,6 +34,22 @@ public class PageSavedMessaging {
     public Queue pageSavedQueue() {
         // 声明保存事件的队列。true 表示队列是持久化的。
         return new Queue(QUEUE, true);
+    }
+
+    @Bean
+    public Declarables pageSavedDeadLetters() {
+        // 保存事件消费失败后，由这个交换机按路由键转发。
+        var exchange = new DirectExchange("lowcode.dlx");
+
+        // 保存失败消息，方便之后查看正文和失败原因。
+        var queue = new Queue("lowcode.page.saved.dlq", true);
+
+        // 路由键匹配时，RabbitMQ 把消息送进这张死信队列。
+        var binding = BindingBuilder.bind(queue)
+                .to(exchange)
+                .with("lowcode.page.saved.dlq");
+
+        return new Declarables(exchange, queue, binding);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
