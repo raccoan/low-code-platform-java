@@ -17,6 +17,8 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
+import java.util.List;
 
 @Component
 public class PageSavedMessaging {
@@ -52,6 +54,13 @@ public class PageSavedMessaging {
                 .with("lowcode.page.saved.dlq");
 
         return new Declarables(exchange, queue, binding);
+    }
+
+    @Bean
+    public RabbitListenerRetrySettingsCustomizer pageSavedRetryPolicy() {
+        // JSON 解析错误是消息本身的问题，重复处理也不会成功。
+        return settings -> settings.setExceptionExcludes(
+                List.of(JacksonException.class));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
