@@ -29,9 +29,15 @@ public class PageSavedMessaging {
     private final RabbitTemplate rabbitTemplate;
     private final JsonMapper jsonMapper;
 
-    public PageSavedMessaging(RabbitTemplate rabbitTemplate, JsonMapper jsonMapper) {
+    private final PageSavedAuditRepository auditRepository;
+
+    public PageSavedMessaging(
+            RabbitTemplate rabbitTemplate,
+            JsonMapper jsonMapper,
+            PageSavedAuditRepository auditRepository) {
         this.rabbitTemplate = rabbitTemplate;
         this.jsonMapper = jsonMapper;
+        this.auditRepository = auditRepository;
     }
 
     @Bean
@@ -82,6 +88,13 @@ public class PageSavedMessaging {
         log.info("开始处理页面保存消息，messageId={}", messageId);
 
         PageSavedEvent event = jsonMapper.readValue(body, PageSavedEvent.class);
+
+        // 在数据库里记下这次消费；同一个 eventId 已存在时，直接结束这次处理。
+        if (!auditRepository.insertOnce(event)) {
+            log.info("跳过重复页面保存事件，eventId={}", event.eventId());
+            return;
+        }
+
         log.info("收到页面保存事件：eventId={} pageId={} version={}",
                 event.eventId(), event.pageId(), event.version());
     }
