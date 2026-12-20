@@ -29,7 +29,7 @@ class PageServiceUpdateTests {
 
     // 两个用例都模拟更新 0 行，只改变查询结果和预期状态码。
     private void assertSaveRejected(Optional<PageDetail> existingPage, int expectedStatus) {
-        PageRepository repository = new PageRepository(null, null) {
+        PageRepository repository = new PageRepository(null, null,null) {
             @Override
             public int updateSchemaIFVersionMatches(
                     String id, int expectedVersion, String schemaJson) {

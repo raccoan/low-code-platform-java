@@ -18,9 +18,13 @@ import java.util.Optional;
 public class PageRepository {
     private final JdbcTemplate jdbcTemplate;
     private final JsonMapper jsonMapper;
-    public PageRepository(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper){
+
+    private final PageVersionMapper pageVersionMapper;
+
+    public PageRepository(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper, PageVersionMapper pageVersionMapper) {
         this.jdbcTemplate = jdbcTemplate;
         this.jsonMapper = jsonMapper;
+        this.pageVersionMapper = pageVersionMapper;
     }
 
     public List<PageMeta> findAll(){
@@ -101,25 +105,12 @@ public class PageRepository {
 
 //    通过主键查询页面是否存在
     public boolean existsById(String pageId){
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM lc_pages WHERE id = ?",Integer.class,pageId
-        );
-        return count!=null && count>0;
+       return pageVersionMapper.existsById(pageId);
     }
 
 //    查指定最新版本 最新在前
     public List<VersionMeta> findVersionByPageId(String pageId){
-        String sql = """
-                SELECT id,version,created_at
-                FROM lc_page_versions
-                WHERE page_id = ?
-                ORDER BY version DESC
-                """;
-        return jdbcTemplate.query(sql,(row,rowNumber)->new VersionMeta(
-                row.getString("id"),
-                row.getInt("version"),
-                row.getObject("created_at",LocalDateTime.class).toInstant(ZoneOffset.UTC).toString()
-        ),pageId);
+        return pageVersionMapper.findByPageId(pageId);
     }
 
 //    对历史记录查看schema
