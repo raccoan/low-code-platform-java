@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.time.ZoneOffset;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Optional;
 
 //数据库操作 使用jdbcTemplate执行页面相关SQL 并把查询结果转换为Java对象
@@ -115,23 +116,20 @@ public class PageRepository {
 
 //    对历史记录查看schema
 public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
-    String sql = """
-            SELECT id,version,created_at,page_id,`schema`
-            FROM lc_page_versions
-            WHERE page_id = ? AND version = ?
-            
-            """;
-    List<VersionDetail> rows = jdbcTemplate.query(sql, (row, rowNumber) ->
-            new VersionDetail(
-                    row.getString("id"),
-                    row.getInt("version"),
-                    row.getObject("created_at", LocalDateTime.class).toInstant(ZoneOffset.UTC).toString(),
-                    row.getString("page_id"),
-                    jsonMapper.readTree(row.getString("schema"))
-            ), pageId, version
-        );
-        return rows.stream().findFirst();
+    Map<String,Object> row = pageVersionMapper.findVersionDetail(pageId,version);
+    if (row==null){
+            return Optional.empty();
+        }
 
+    String schemaJson = (String) row.get("schemaJson");
+    VersionDetail detail = new VersionDetail(
+            (String)row.get("id"),
+            (Integer)row.get("version"),
+            (String)row.get("createdAt"),
+            (String)row.get("pageId"),
+            jsonMapper.readTree(schemaJson)
+        );
+    return Optional.of(detail);
     }
 
 //    找到需要删除的页面
