@@ -38,21 +38,25 @@ public class PageRepository {
     }
 
     public Optional<PageDetail> findById(String id) {
-        String sql = """
-                SELECT id,name,description,created_at,updated_at,revision,`schema`
-                FROM lc_pages
-                WHERE id = ?
-                
-                """;
-        List<PageDetail> pages = jdbcTemplate.query(sql,(row,rowNumber)->{
-            PageMeta meta = mapPageMeta(row);
-            return new PageDetail(
-                    meta.id(), meta.name(), meta.description(),
-                    meta.createdAt(), meta.updatedAt(), meta.version(),
-                    jsonMapper.readTree(row.getString("schema"))
-            );
-        },id);
-        return pages.stream().findFirst();
+//        查询当前页面详情 查询不到返回空结果
+        Map<String,Object> row = pageVersionMapper.findPageById(id);
+        if (row == null){
+            return Optional.empty();
+        }
+
+//        复用JSON解析逻辑 把数据库的画布文本还原为结构化JSON
+        String schemaJson = (String)row.get("schemaJson");
+        PageDetail detail = new PageDetail(
+                (String) row.get("id"),
+                (String) row.get("name"),
+                (String) row.get("description"),
+                (String) row.get("createdAt"),
+                (String) row.get("updatedAt"),
+                (Integer) row.get("version"),
+                jsonMapper.readTree(schemaJson)
+        );
+        return Optional.of(detail);
+
     }
 
     public void insertPage(
@@ -76,33 +80,23 @@ public class PageRepository {
         insertVersion(pageId,1,schemaJson);
     }
 
+//    插入历史快照 复用
     public void insertVersion(
             String pageId,
             int version,
             String schemaJson
     ) {
-        String sql = """
-                INSERT INTO lc_page_versions (id,page_id,version,`schema`,created_at)
-                VALUES (REPLACE(UUID(),'-',''),?,?,?,UTC_TIMESTAMP())
-                """;
-        jdbcTemplate.update(sql,pageId,version,schemaJson);
+        pageVersionMapper.insertVersion(pageId,version,schemaJson);
     }
 
+//    尝试更新
+// 只在当前版本等于前端预期版本时更新画布，返回影响行数供 Service 判断冲突。
+public int updateSchemaIFVersionMatches(String id, int expectedVersion, String schemaJson) {
+    return pageVersionMapper.updateSchemaIfVersionMatches(id, expectedVersion, schemaJson);
+}
 
-    //带条件的更新
-    //只有数据库里的版本号为expectedVersion才将画布版本+1
-    public int updateSchemaIFVersionMatches(
-            String id,
-            int expectedVersion,
-            String schemaJson
-    ){
-        String sql = """
-                UPDATE lc_pages
-                SET `schema` = ?,revision = revision + 1,updated_at = UTC_TIMESTAMP()
-                WHERE id = ? AND revision = ? 
-                """;
-        return jdbcTemplate.update(sql,schemaJson,id,expectedVersion);
-    }
+
+
 
 //    通过主键查询页面是否存在
     public boolean existsById(String pageId){

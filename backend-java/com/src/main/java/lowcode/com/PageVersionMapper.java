@@ -60,4 +60,59 @@ public interface PageVersionMapper {
             @Param("pageId") String pageId,
             @Param("version") int version
     );
+
+//    更新当前画布，当数据库版本==前端预期版本时，才更新并升级。
+    @Update("""
+                UPDATE lc_pages
+                SET `schema` = #{schemaJson},
+                    revision = revision + 1,
+                    updated_at = UTC_TIMESTAMP()
+                WHERE id = #{id}
+                    AND revision = #{expectedVersion}
+            
+            """)
+    int updateSchemaIfVersionMatches(
+            @Param("id") String id,
+            @Param("expectedVersion") int expectedVersion,
+            @Param("schemaJson") String schemaJson
+    );
+//    把新版本的画布写入历史表
+    @Insert("""
+                INSERT INTO lc_page_versions (id,page_id,version,`schema`,created_at)
+                VALUES (
+                        REPLACE(UUID(),'-',''),
+                        #{pageId},
+                        #{version},
+                        #{schemaJson},
+                        UTC_TIMESTAMP()
+                )
+            """)
+    void insertVersion(
+            @Param("pageId") String pageId,
+            @Param("version") int version,
+            @Param("schemaJson") String schemaJson
+    );
+
+    // ③ 读取当前页。保存成功后用于返回详情，条件更新失败后也用它判断页面是否存在。
+    @Select("""
+        SELECT id,
+               name,
+               description,
+               DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc,
+               DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updated_at_utc,
+               revision,
+               `schema`
+        FROM lc_pages
+        WHERE id = #{id}
+        """)
+    @Results({
+            @Result(column = "id", property = "id", javaType = String.class),
+            @Result(column = "name", property = "name", javaType = String.class),
+            @Result(column = "description", property = "description", javaType = String.class),
+            @Result(column = "created_at_utc", property = "createdAt", javaType = String.class),
+            @Result(column = "updated_at_utc", property = "updatedAt", javaType = String.class),
+            @Result(column = "revision", property = "version", javaType = Integer.class),
+            @Result(column = "schema", property = "schemaJson", javaType = String.class)
+    })
+    Map<String, Object> findPageById(@Param("id") String id);
 }
