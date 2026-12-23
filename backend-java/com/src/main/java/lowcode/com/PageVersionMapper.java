@@ -115,4 +115,27 @@ public interface PageVersionMapper {
             @Result(column = "schema", property = "schemaJson", javaType = String.class)
     })
     Map<String, Object> findPageById(@Param("id") String id);
+
+    // 查询「打开页面」弹窗所需的摘要，按创建时间倒序，同一时间按 ID 倒序。
+    @Select("""
+        SELECT id,
+               name,
+               description,
+               DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc,
+               DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updated_at_utc,
+               revision
+        FROM lc_pages
+        ORDER BY created_at DESC, id DESC
+        """)
+// 按现有 PageMeta 构造器的参数顺序传值。
+    @ConstructorArgs({
+            @Arg(column = "id", javaType = String.class),
+            @Arg(column = "name", javaType = String.class),
+            @Arg(column = "description", javaType = String.class),
+            @Arg(column = "created_at_utc", javaType = String.class),
+            @Arg(column = "updated_at_utc", javaType = String.class),
+            @Arg(column = "revision", javaType = int.class)
+    })
+    List<PageMeta> findPages();
+
 }

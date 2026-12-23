@@ -29,12 +29,7 @@ public class PageRepository {
     }
 
     public List<PageMeta> findAll(){
-        String sql = """
-                SELECT id,name,description,created_at,updated_at,revision
-                FROM lc_pages
-                ORDER BY created_at DESC,id DESC
-                """;
-        return jdbcTemplate.query(sql,(row,rowNnumber)->mapPageMeta(row));
+        return pageVersionMapper.findPages();
     }
 
     public Optional<PageDetail> findById(String id) {
