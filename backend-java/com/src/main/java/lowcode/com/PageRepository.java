@@ -62,13 +62,7 @@ public class PageRepository {
             String schemaJson
 
     ){
-        String sql = """
-                INSERT INTO lc_pages
-                    (id,name,name_key,description,`schema`,revision,created_at,updated_at)
-                VALUES(?,?,?,?,?,1,UTC_TIMESTAMP(),UTC_TIMESTAMP())
-                
-                """;
-        jdbcTemplate.update(sql,id,name,nameKey,description,schemaJson);
+        pageVersionMapper.insertPage(id, name, nameKey, description, schemaJson);
     }
 
     public void insertInitialVersion(String pageId,String schemaJson){

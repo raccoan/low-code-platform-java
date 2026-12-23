@@ -138,4 +138,21 @@ public interface PageVersionMapper {
     })
     List<PageMeta> findPages();
 
+
+    // 写入新建页面的当前记录，初始版本为 1，创建和更新时间统一用 UTC。
+    @Insert("""
+        INSERT INTO lc_pages
+            (id, name, name_key, description, `schema`, revision, created_at, updated_at)
+        VALUES
+            (#{id}, #{name}, #{nameKey}, #{description}, #{schemaJson},
+             1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+        """)
+    void insertPage(
+            @Param("id") String id,
+            @Param("name") String name,
+            @Param("nameKey") String nameKey,
+            @Param("description") String description,
+            @Param("schemaJson") String schemaJson
+    );
+
 }
