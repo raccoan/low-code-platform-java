@@ -155,4 +155,15 @@ public interface PageVersionMapper {
             @Param("schemaJson") String schemaJson
     );
 
+    // 仅删除 ID 和预期版本都匹配的页面，返回主表实际删除的行数。
+    @Delete("""
+        DELETE FROM lc_pages
+        WHERE id = #{pageId}
+          AND revision = #{expectedVersion}
+        """)
+    int deletePageIfVersionMatches(
+            @Param("pageId") String pageId,
+            @Param("expectedVersion") int expectedVersion
+    );
+
 }

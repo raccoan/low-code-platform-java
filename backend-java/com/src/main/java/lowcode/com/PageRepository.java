@@ -14,16 +14,16 @@ import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 
-//数据库操作 使用jdbcTemplate执行页面相关SQL 并把查询结果转换为Java对象
+//数据库操作
 @Repository
 public class PageRepository {
-    private final JdbcTemplate jdbcTemplate;
+
     private final JsonMapper jsonMapper;
 
     private final PageVersionMapper pageVersionMapper;
 
-    public PageRepository(JdbcTemplate jdbcTemplate, JsonMapper jsonMapper, PageVersionMapper pageVersionMapper) {
-        this.jdbcTemplate = jdbcTemplate;
+    public PageRepository(JsonMapper jsonMapper, PageVersionMapper pageVersionMapper) {
+
         this.jsonMapper = jsonMapper;
         this.pageVersionMapper = pageVersionMapper;
     }
@@ -116,12 +116,8 @@ public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
     }
 
 //    找到需要删除的页面
-    public int deleteIFVersionMatches(String pageId,int expectedVersion){
-        String sql = """
-                DELETE FROM lc_pages
-                WHERE id = ? AND revision = ?
-                """;
-                return jdbcTemplate.update(sql,pageId,expectedVersion);
+    public int deleteIFVersionMatches(String pageId,int expectedVersion) {
+        return pageVersionMapper.deletePageIfVersionMatches(pageId,expectedVersion);
     }
 
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {
