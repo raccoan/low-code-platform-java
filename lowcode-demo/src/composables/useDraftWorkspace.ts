@@ -140,7 +140,7 @@ export function useDraftWorkspace(
     draftStatus.value = 'idle'
   }
 
-  type Action = 'navigate' | 'save' | 'create' | 'delete' | 'restore' | 'rename'
+  type Action = 'navigate' | 'save' | 'create' | 'delete' | 'restore' | 'rename' | 'clearHistory'
   async function runAction(action: () => boolean | Promise<boolean>, kind: Action) {
     if (busy.value) return false
     operation.value = true
@@ -230,6 +230,26 @@ export function useDraftWorkspace(
     }
   }
 
+  async function clearDrafts() {
+    if (busy.value || draftsLoading.value) return false
+    // drafts 已排除当前编辑会话。确认和删除使用同一份列表快照。
+    const targets = drafts.value.slice()
+    if (!targets.length || !confirmLeave(`删除列表中的 ${targets.length} 份本地草稿？当前画布的未保存编辑会保留。此操作不可撤销。`)) return false
+    operation.value = true
+    try {
+      await flushDraft()
+      const removed = await repository.removeMany(scope, targets)
+      const refreshed = await refreshDrafts()
+      recoveryNotice.value = removed === targets.length
+        ? `已删除 ${removed} 份本地草稿。`
+        : `已删除 ${removed} 份本地草稿，已变化或已消失的记录已跳过。`
+      return refreshed
+    } catch {
+      draftError.value = '清空本地草稿失败，请重试。'
+      return false
+    } finally { operation.value = false }
+  }
+
   const initializeDrafts = async () => {
     await refreshDrafts()
     initialized.value = true // 本地存储失败不能阻止服务端功能。
@@ -249,7 +269,7 @@ export function useDraftWorkspace(
 
   return {
     ...workspace, busy, drafts, draftsLoading, draftStatus, draftError, recoveryNotice,
-    unsupportedDrafts, lastDraftSavedAt, initializeDrafts, refreshDrafts, flushDraft, recoverDraft, deleteDraft,
+    unsupportedDrafts, lastDraftSavedAt, initializeDrafts, refreshDrafts, flushDraft, recoverDraft, deleteDraft, clearDrafts,
     openPage: (id: string) => runAction(() => workspace.openPage(id), 'navigate'),
     newPage: () => runAction(() => workspace.newPage(), 'navigate'),
     createPage: (name: string, description: string) => runAction(() => workspace.createPage(name, description), 'create'),
@@ -257,6 +277,7 @@ export function useDraftWorkspace(
     // 复用草稿操作包装，改名前后都能持久化同一个工作会话的草稿。
     renamePage: (name: string) => runAction(() => workspace.renamePage(name), 'rename'),
     removePage: (record: Parameters<Workspace['removePage']>[0]) => runAction(() => workspace.removePage(record), 'delete'),
+    clearOldVersions: () => runAction(() => workspace.clearOldVersions(), 'clearHistory'),
     restoreVersion: (version: number) => runAction(() => workspace.restoreVersion(version), 'restore'),
   }
 }

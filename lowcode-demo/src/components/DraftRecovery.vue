@@ -16,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   recover: [id: string]
   remove: [id: string]
+  clear: []
   refresh: []
   retry: []
   download: []
@@ -63,7 +64,10 @@ function recover(id: string) {
     <p class="draft-hint">草稿保存在当前浏览器；清除站点数据会删除本地备份。</p>
     <a-alert v-if="unsupportedCount" type="warning" show-icon
       :message="`${unsupportedCount} 份草稿格式暂不支持，已保留原数据。`" />
-    <a-button :loading="loading" :disabled="busy" @click="emit('refresh')">刷新草稿列表</a-button>
+    <a-space>
+      <a-button :loading="loading" :disabled="busy" @click="emit('refresh')">刷新草稿列表</a-button>
+      <a-button danger :disabled="busy || loading || !drafts.length" @click="emit('clear')">清空草稿列表</a-button>
+    </a-space>
     <a-table :columns="columns" :data-source="drafts" row-key="id" :loading="loading"
       :pagination="{ pageSize: 6 }" style="margin-top:12px">
       <template #bodyCell="{ column, record }">

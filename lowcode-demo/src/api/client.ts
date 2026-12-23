@@ -38,6 +38,9 @@ export const api = {
       }),
   },
   versions: {
+    // 后端会核对页面当前版本，再返回已删除的旧快照数量。
+    clearOlder: (pageId: string, expectedVersion: number) =>
+      request<number>('/versions/page/' + encodeURIComponent(pageId) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
     list: (pageId: string) => request<VersionMeta[]>('/versions/page/' + encodeURIComponent(pageId)),
     get: (pageId: string, version: number) => request<VersionDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version),
     restore: (pageId: string, version: number, expectedVersion: number) => request<PageDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version + '/restore', { method: 'POST', body: JSON.stringify({ expectedVersion }) }),

@@ -54,6 +54,20 @@ export function createDraftRepository(databaseName = 'canvas-editor-drafts'): Dr
       const db = await database()
       await db.put('drafts', record)
     },
+    // 只删除确认时可见且仍未变化的草稿，整批共用一个事务。
+    async removeMany(scope, drafts) {
+      const transaction = (await database()).transaction('drafts', 'readwrite')
+      let removed = 0
+      for (const draft of drafts) {
+        const parsed = localDraftSchema.safeParse(await transaction.store.get(draft.id))
+        if (!parsed.success || parsed.data.scope !== scope || parsed.data.updatedAt !== draft.updatedAt) continue
+        if (JSON.stringify(parsed.data.snapshot) !== JSON.stringify(draft.snapshot)) continue
+        await transaction.store.delete(draft.id)
+        removed++
+      }
+      await transaction.done
+      return removed
+    },
     async remove(id, scope, expectedSnapshot) {
       const transaction = (await database()).transaction('drafts', 'readwrite')
       const record = await transaction.store.get(id)

@@ -42,7 +42,7 @@
       :drafts="w.drafts" :loading="w.draftsLoading" :busy="w.busy"
       :status="w.draftStatus" :saved-at="w.lastDraftSavedAt" :error="w.draftError"
       :notice="w.recoveryNotice" :unsupported-count="w.unsupportedDrafts"
-      @recover="w.recoverDraft" @remove="w.deleteDraft" @refresh="w.refreshDrafts"
+      @recover="w.recoverDraft" @remove="w.deleteDraft" @refresh="w.refreshDrafts" @clear="w.clearDrafts"
       @retry="w.flushDraft" @download="exportDraft"
     />
     <!-- 【新增】写入/加载期间暂禁用画布操作，避免恢复过程中继续编辑。控制器仍保留迟到写入保护。 -->
@@ -97,7 +97,14 @@
     <a-modal class="editor-dialog" v-model:open="showVersionsModal" :title="'历史版本 · ' + (w.currentPage?.name || '')" :footer="null" width="800px">
       <a-alert v-if="w.error" type="warning" show-icon :message="w.error" description="若发生冲突，请关闭此窗口，先保留草稿，再决定是否重新加载。" style="margin-bottom:12px" />
       <p>当前编辑基于 v{{ w.currentPage?.version }}。查看不会修改画布；恢复会生成新版本，保留旧快照。</p>
-      <a-button :loading="w.versionsLoading" :disabled="w.busy" style="margin-bottom:12px" @click="w.loadVersions">刷新版本</a-button>
+      <a-space style="margin-bottom:12px">
+        <a-button :loading="w.versionsLoading" :disabled="w.busy" @click="w.loadVersions">刷新版本</a-button>
+        <a-popconfirm
+          :title="`清理 ${olderVersionCount} 条旧版本？将保留当前 v${w.currentPage?.version}，旧版本无法恢复。`"
+          :disabled="w.busy || w.versionsLoading || !olderVersionCount" @confirm="w.clearOldVersions()">
+          <a-button danger :disabled="w.busy || w.versionsLoading || !olderVersionCount">清理旧版本</a-button>
+        </a-popconfirm>
+      </a-space>
       <a-table :columns="versionColumns" :data-source="w.versions" :loading="w.versionsLoading" row-key="id" :pagination="{ pageSize: 6 }">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'version'">v{{ record.version }}</template>
@@ -123,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, reactive, watch, onMounted, onUnmounted } from 'vue'
 import { PlusOutlined, FolderOpenOutlined, FileAddOutlined, SaveOutlined } from '@ant-design/icons-vue'
 import MaterialPanel from './components/MaterialPanel.vue'
 import CanvasArea from './components/CanvasArea.vue'
@@ -179,6 +186,11 @@ const columns = [
   { title: '更新时间', key: 'updatedAt' },
   { title: '操作', key: 'action', width: 140 },
 ]
+// 批量入口只统计比当前页面版本更旧的快照。
+const olderVersionCount = computed(() => {
+  const current = w.currentPage
+  return current ? w.versions.filter(row => row.version < current.version).length : 0
+})
 const versionColumns = [
   { title: '版本', key: 'version' },
   { title: '保存时间', key: 'createdAt' },

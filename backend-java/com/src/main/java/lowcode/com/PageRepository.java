@@ -92,7 +92,16 @@ public int updateSchemaIFVersionMatches(String id, int expectedVersion, String s
        return pageVersionMapper.existsById(pageId);
     }
 
-//    查指定最新版本 最新在前
+    // 由持有事务的 Service 调用，行锁会一直持有到事务结束。
+    public Integer lockCurrentVersion(String pageId) {
+        return pageVersionMapper.lockCurrentVersion(pageId);
+    }
+
+    public int deleteOlderVersions(String pageId, int currentVersion) {
+        return pageVersionMapper.deleteOlderVersions(pageId, currentVersion);
+    }
+
+    // 查询页面的历史版本，最新版本在前。
     public List<VersionMeta> findVersionByPageId(String pageId){
         return pageVersionMapper.findByPageId(pageId);
     }

@@ -147,6 +147,20 @@ public class PageService {
     }
 
 
+    // 在同一事务中锁定页面、核对版本，再清理旧快照。
+    @Transactional
+    public int clearOlderVersions(String pageId, Integer expectedVersion) {
+        int expected = requireExpectedVersion(expectedVersion);
+        Integer current = pageRepository.lockCurrentVersion(pageId);
+        if (current == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
+        }
+        if (current != expected) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "页面版本已变化，请重新打开页面后再清理");
+        }
+        return pageRepository.deleteOlderVersions(pageId, current);
+    }
+
     public Optional<List<VersionMeta>> listVersions(String pageId){
             if (!pageRepository.existsById(pageId)){
                 return Optional.empty();
@@ -164,7 +178,12 @@ public class PageService {
     @Transactional
     @CacheEvict(cacheNames = "page-list", key = "'all'")
     public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
-            VersionDetail snapshot = pageRepository.findVersionDetail(pageId,version).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"页面版本不存在"));
+        // 先拿到同一把页面锁，再读取快照，避免恢复刚被清理的版本。
+        if (pageRepository.lockCurrentVersion(pageId) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面版本不存在");
+        }
+        VersionDetail snapshot = pageRepository.findVersionDetail(pageId, version)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "页面版本不存在"));
         // 画布来自已保存的历史快照，版本检查使用 Vue 仍在编辑的版本。
         int expectedVersion = requireExpectedVersion(request.expectedVersion());
         return savePageRevision(pageId, expectedVersion, snapshot.schema());

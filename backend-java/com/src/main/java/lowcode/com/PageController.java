@@ -76,6 +76,21 @@ public class PageController {
 
     }
 
+    // 按客户端打开的版本清理当前页面的旧历史，返回实际删除数量。
+    @DeleteMapping("/api/versions/page/{pageId}")
+    public ResponseEntity<Map<String, Object>> clearOlderVersions(
+            @PathVariable("pageId") String pageId,
+            @RequestParam(name = "expectedVersion", required = false) Integer expectedVersion
+    ) {
+        try {
+            int deleted = pageService.clearOlderVersions(pageId, expectedVersion);
+            return ResponseEntity.ok(Map.of("success", true, "data", deleted));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason()));
+        }
+    }
+
 //    查看版本schema 获得前端页面传来的pageId和version 返回对应的快照
     @GetMapping("/api/versions/page/{pageId}/{version}")
     public ResponseEntity<Map<String,Object>> getVersionDetail(

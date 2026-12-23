@@ -204,6 +204,22 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     finally { if (ticket === historyRequest) versionsLoading.value = false }
   }
 
+  // 清理成功后立即移除已删除的列表项，并让正在返回的旧预览失效。
+  async function clearOldVersions() {
+    const page = currentPage.value
+    if (!page || busy.value || versionsLoading.value) return false
+    busy.value = true; clearFeedback()
+    try {
+      const deleted = dataOf(await api.versions.clearOlder(page.id, page.version))
+      versions.value = versions.value.filter(row => row.version >= page.version)
+      previewRequest++; previewLoading.value = false
+      if (versionDetail.value && versionDetail.value.version < page.version) versionDetail.value = null
+      await loadVersions()
+      success.value = deleted ? `已清理 ${deleted} 条旧版本` : '没有需要清理的旧版本'
+      return true
+    } catch (cause) { fail(cause, true); return false } finally { busy.value = false }
+  }
+
   async function previewVersion(version: number) {
     if (!currentPage.value) return
     const id = currentPage.value.id, ticket = ++previewRequest
@@ -239,6 +255,6 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
   return {
     baseline, loadLocalSnapshot,
     currentPage, pageList, versions, versionDetail, busy, listLoading, versionsLoading, previewLoading,
-    error, success, conflict, dirty, refreshPages, openPage, newPage, createPage, savePage, removePage, loadVersions, previewVersion, restoreVersion, renamePage,
+    error, success, conflict, dirty, refreshPages, openPage, newPage, createPage, savePage, removePage, loadVersions, previewVersion, restoreVersion, renamePage, clearOldVersions,
   }
 }

@@ -74,4 +74,5 @@ export interface DraftRepository {
   get(id: string, scope: string): Promise<LocalDraft | undefined>
   put(draft: LocalDraft): Promise<void>
   remove(id: string, scope: string, expectedSnapshot?: string): Promise<void>
+  removeMany(scope: string, drafts: readonly LocalDraft[]): Promise<number>
 }

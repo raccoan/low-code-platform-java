@@ -155,6 +155,20 @@ public interface PageVersionMapper {
             @Param("schemaJson") String schemaJson
     );
 
+    // 锁定当前页面，串行处理同一页面的清理、保存与恢复。
+    @Select("SELECT revision FROM lc_pages WHERE id = #{pageId} FOR UPDATE")
+    Integer lockCurrentVersion(@Param("pageId") String pageId);
+
+    // 删除当前页的旧快照，保留当前版本。
+    @Delete("""
+            DELETE FROM lc_page_versions
+            WHERE page_id = #{pageId} AND version < #{currentVersion}
+            """)
+    int deleteOlderVersions(
+            @Param("pageId") String pageId,
+            @Param("currentVersion") int currentVersion
+    );
+
     // 仅删除 ID 和预期版本都匹配的页面，返回主表实际删除的行数。
     @Delete("""
         DELETE FROM lc_pages
