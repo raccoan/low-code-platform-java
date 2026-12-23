@@ -1,20 +1,24 @@
 package lowcode.com;
 
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+
 import java.util.Map;
 
 @RestController
 public class DatabaseController {
-    private final JdbcTemplate jdbcTemplate;
-    public DatabaseController(JdbcTemplate jdbcTemplate){
-        this.jdbcTemplate = jdbcTemplate;
 
+    private final DatabaseProbeMapper databaseProbeMapper;
+
+    // Spring 创建 Controller 时，将 MyBatis 的 Mapper 代理传进来。
+    public DatabaseController(DatabaseProbeMapper databaseProbeMapper) {
+        this.databaseProbeMapper = databaseProbeMapper;
     }
+
+    // 查询数据库名，沿用 /ready 原来的状态码和 JSON 字段。
     @GetMapping("/ready")
-    public Map<String,Object> ready(){
-        String database  = jdbcTemplate.queryForObject("SELECT DATABASE()",String.class);
-        return Map.of("success",true,"database",database);
+    public Map<String, Object> ready() {
+        String database = databaseProbeMapper.selectDatabase();
+        return Map.of("success", true, "database", database);
     }
 }
