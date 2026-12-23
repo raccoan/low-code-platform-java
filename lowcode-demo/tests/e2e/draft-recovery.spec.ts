@@ -9,16 +9,28 @@ async function mockBackend(page: Page) {
     const request = route.request()
     const path = new URL(request.url()).pathname
     if (request.method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,PUT,DELETE,OPTIONS' } })
+      await route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' } })
       return
     }
     let data: unknown
     let status = 200
+    let message = ''
     if (path === '/api/pages' && request.method() === 'POST') {
       const body = request.postDataJSON()
       const record: PageDetail = { ...body, id: 'page-1', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
       pages.set(record.id, record)
       data = record
+    } else if (request.method() === 'PATCH' && path.endsWith('/name')) {
+      const record = pages.get(path.split('/').at(-2)!)
+      const { name } = request.postDataJSON()
+      if (!record) status = 404
+      else if ([...pages.values()].some(other => other.id !== record.id && other.name === name)) {
+        status = 409
+        message = '页面名称已存在'
+      } else {
+        record.name = name
+        data = record.name
+      }
     } else if (path === '/api/pages') {
       data = Array.from(pages.values())
     } else {
@@ -35,7 +47,7 @@ async function mockBackend(page: Page) {
     }
     await route.fulfill({
       status, headers, contentType: 'application/json',
-      body: JSON.stringify(status === 200 ? { success: true, data } : { success: false, message: status === 409 ? '页面版本冲突' : '页面不存在' }),
+      body: JSON.stringify(status === 200 ? { success: true, data } : { success: false, message: message || (status === 409 ? '页面版本冲突' : '页面不存在') }),
     })
   })
   return pages
@@ -88,4 +100,43 @@ test('旧版本草稿恢复后显示冲突且不会覆盖服务器新版', async
   await expect(page.getByText('页面版本冲突', { exact: true })).toBeVisible()
   expect(server.schema[0]!.props.text).toBe('服务器新版')
   await expect(page.locator('[data-component-id]')).toContainText('不能被丢弃的本地编辑')
+})
+
+test('改名重名时保留输入，改名成功后保留未保存的画布', async ({ page }) => {
+  const pages = await mockBackend(page)
+  await page.goto('./')
+  await expect(page.getByRole('button', { name: /新建$/ })).toBeEnabled()
+  await page.locator('[data-material="text"]').click()
+  await page.getByRole('button', { name: /保存页面$/ }).click()
+  const createDialog = page.getByRole('dialog')
+  await createDialog.locator('input').first().fill('改名前的页面')
+  await createDialog.getByRole('button', { name: 'OK', exact: true }).click()
+  await expect(page.getByRole('button', { name: '改名前的页面', exact: true })).toBeVisible()
+
+  const original = pages.get('page-1')!
+  pages.set('page-2', { ...original, id: 'page-2', name: '已有名称' })
+  const savedCanvas = structuredClone(original.schema)
+  await page.locator('.props-panel textarea').fill('改名后仍在的本地编辑')
+
+  await page.getByRole('button', { name: '改名前的页面', exact: true }).click()
+  const renameDialog = page.getByRole('dialog', { name: '修改页面名称' })
+  const nameInput = renameDialog.getByRole('textbox', { name: '新名称' })
+  await expect(nameInput).toHaveValue('改名前的页面')
+  await nameInput.fill('已有名称')
+  await renameDialog.getByRole('button', { name: /^保\s*存$/ }).click()
+  await expect(renameDialog.getByRole('alert')).toContainText('页面名称已存在')
+  await expect(nameInput).toHaveValue('已有名称')
+
+  await nameInput.fill('改名后的页面')
+  const request = page.waitForRequest(req => req.method() === 'PATCH' && req.url().endsWith('/api/pages/page-1/name'))
+  await renameDialog.getByRole('button', { name: /^保\s*存$/ }).click()
+  expect((await request).postDataJSON()).toEqual({ name: '改名后的页面' })
+  await expect(renameDialog).toBeHidden()
+  await expect(page.getByRole('button', { name: '改名后的页面', exact: true })).toBeVisible()
+  await expect(page.getByText('有未保存更改')).toBeVisible()
+  await expect(page.locator('[data-component-id]')).toContainText('改名后仍在的本地编辑')
+  expect(original.version).toBe(1)
+  expect(original.schema).toEqual(savedCanvas)
+  await page.getByRole('button', { name: /打开页面$/ }).click()
+  await expect(page.getByRole('dialog').getByText('改名后的页面', { exact: true })).toBeVisible()
 })

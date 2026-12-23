@@ -41,14 +41,36 @@ public class PageService {
         }
 
 
+    // 创建和改名共用名称校验，保证规则一致。
+    private String requirePageName(String value) {
+        String name = value == null ? "" : value.strip();
+        if (name.isEmpty() || name.length() > 128) {
+            throw new IllegalArgumentException("页面名称需要在1~128个字符之间");
+        }
+        return name;
+    }
+
+    // 改名完成后清除页面列表缓存，使下次列表查询能读到新名称。
+    @CacheEvict(cacheNames = "page-list", key = "'all'")
+    @Transactional
+    public String renamePage(String id, String requestedName) {
+        String name = requirePageName(requestedName);
+        int changed = pageRepository.renamePage(id, name, name.toLowerCase(Locale.ROOT));
+
+        // 影响行数为 0 时，再区分「页面不存在」与「名称原本就一样」。
+        if (changed == 0 && !pageRepository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
+        }
+        return name;
+    }
+
+
     @CacheEvict(cacheNames = "page-list", key = "'all'")
     @Transactional
     public PageDetail createPage(PageCreateRequest request){
-            String name = request.name() == null? "" :request.name().strip();
+            String name = requirePageName(request.name());
             String description = request.description() == null?"":request.description();
-            if (name.isEmpty() || name.length() > 128){
-               throw new IllegalArgumentException("页面名称需要在1~128个字符之间");
-            }
+
         // 分别校验描述和画布，让前端能收到对应字段的报错。
             if (description.length() > 2000) {
                 throw new IllegalArgumentException("页面描述不能超过 2000 个字符");

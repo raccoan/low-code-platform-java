@@ -121,5 +121,28 @@ public class PageController {
 
     }
 
+    // 改名请求只接收一个 JSON 字段 name。
+    public record RenamePageRequest(String name) {}
+
+    @PatchMapping("/api/pages/{id}/name")
+    public ResponseEntity<Map<String, Object>> renamePage(
+            @PathVariable("id") String id,
+            @RequestBody RenamePageRequest request
+    ) {
+        try {
+            String name = pageService.renamePage(id, request.name());
+            return ResponseEntity.ok(Map.of("success", true, "data", name));
+        } catch (DuplicateKeyException e) {
+            return ResponseEntity.status(409)
+                    .body(Map.of("success", false, "message", "页面名称已存在"));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("success", false, "message", e.getMessage()));
+        } catch (ResponseStatusException e) {
+            return ResponseEntity.status(e.getStatusCode())
+                    .body(Map.of("success", false, "message", e.getReason()));
+        }
+    }
+
 
 }

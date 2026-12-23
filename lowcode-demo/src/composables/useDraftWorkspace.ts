@@ -140,7 +140,7 @@ export function useDraftWorkspace(
     draftStatus.value = 'idle'
   }
 
-  type Action = 'navigate' | 'save' | 'create' | 'delete' | 'restore'
+  type Action = 'navigate' | 'save' | 'create' | 'delete' | 'restore' | 'rename'
   async function runAction(action: () => boolean | Promise<boolean>, kind: Action) {
     if (busy.value) return false
     operation.value = true
@@ -254,6 +254,8 @@ export function useDraftWorkspace(
     newPage: () => runAction(() => workspace.newPage(), 'navigate'),
     createPage: (name: string, description: string) => runAction(() => workspace.createPage(name, description), 'create'),
     savePage: () => runAction(() => workspace.savePage(), 'save'),
+    // 复用草稿操作包装，改名前后都能持久化同一个工作会话的草稿。
+    renamePage: (name: string) => runAction(() => workspace.renamePage(name), 'rename'),
     removePage: (record: Parameters<Workspace['removePage']>[0]) => runAction(() => workspace.removePage(record), 'delete'),
     restoreVersion: (version: number) => runAction(() => workspace.restoreVersion(version), 'restore'),
   }

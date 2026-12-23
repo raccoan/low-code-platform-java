@@ -166,4 +166,15 @@ public interface PageVersionMapper {
             @Param("expectedVersion") int expectedVersion
     );
 
+    // 按原页面 ID 更新显示名称，以及用于重名检查的规范化名称。
+    @Update("""
+        UPDATE lc_pages
+        SET name = #{name}, name_key = #{nameKey}
+        WHERE id = #{id}
+        """)
+    int renamePage(
+            @Param("id") String id,
+            @Param("name") String name,
+            @Param("nameKey") String nameKey
+    );
 }

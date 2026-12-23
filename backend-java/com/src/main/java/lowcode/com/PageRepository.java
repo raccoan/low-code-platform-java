@@ -120,6 +120,10 @@ public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
         return pageVersionMapper.deletePageIfVersionMatches(pageId,expectedVersion);
     }
 
+    // 将三个改名参数传给 Mapper，并把影响行数交还 Service。
+    public int renamePage(String id, String name, String nameKey) {
+        return pageVersionMapper.renamePage(id, name, nameKey);
+    }
     private PageMeta mapPageMeta(ResultSet row) throws SQLException {
         return new PageMeta(
                 row.getString("id"),
@@ -132,4 +136,5 @@ public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
                 row.getInt("revision")
         );
     }
+
 }

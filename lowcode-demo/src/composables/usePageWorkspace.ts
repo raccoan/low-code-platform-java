@@ -81,6 +81,28 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } finally { if (ticket === listRequest) listLoading.value = false }
   }
 
+  // 只更新当前页的名称元数据，画布和草稿的保存基线继续沿用。
+  async function renamePage(name: string) {
+    const page = currentPage.value
+    if (busy.value || !page) return false
+
+    busy.value = true
+    clearFeedback()
+    try {
+      const savedName = dataOf(await api.pages.rename(page.id, name))
+      currentPage.value = { ...page, name: savedName }
+      success.value = '页面名称已修改'
+      await refreshPages()
+      return true
+    } catch (cause) {
+      // 重名 409 只显示接口消息，沿用弹窗让用户重新输入。
+      fail(cause)
+      return false
+    } finally {
+      busy.value = false
+    }
+  }
+
   async function openPage(id: string) {
     if (busy.value || !allowDiscard()) return false
     const before = fingerprint()
@@ -217,6 +239,6 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
   return {
     baseline, loadLocalSnapshot,
     currentPage, pageList, versions, versionDetail, busy, listLoading, versionsLoading, previewLoading,
-    error, success, conflict, dirty, refreshPages, openPage, newPage, createPage, savePage, removePage, loadVersions, previewVersion, restoreVersion,
+    error, success, conflict, dirty, refreshPages, openPage, newPage, createPage, savePage, removePage, loadVersions, previewVersion, restoreVersion, renamePage,
   }
 }

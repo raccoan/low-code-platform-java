@@ -30,6 +30,12 @@ export const api = {
     // 【新增】发送读取页面时的版本，不临时取最新版本来覆盖旧编辑。
     update: (id: string, data: { name?: string; description?: string; schema?: ComponentSchema[]; expectedVersion: number }) => request<PageDetail>('/pages/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: string, expectedVersion: number) => request<never>('/pages/' + encodeURIComponent(id) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
+    // ID 放进路径，新名称放进 JSON 请求体。
+    rename: (id: string, name: string) =>
+      request<string>('/pages/' + encodeURIComponent(id) + '/name', {
+        method: 'PATCH',
+        body: JSON.stringify({ name }),
+      }),
   },
   versions: {
     list: (pageId: string) => request<VersionMeta[]>('/versions/page/' + encodeURIComponent(pageId)),

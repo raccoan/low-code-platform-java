@@ -11,7 +11,15 @@
           <a-button type="text" :disabled="w.busy" @click="showSaveModal = true"><template #icon><PlusOutlined /></template>{{w.currentPage?'另存为':'保存页面'}}</a-button>
         </div>
         <div class="page-actions">
-          <div class="page-identity"><b>{{w.currentPage?.name || '未命名页面'}}</b><span><i class="save-dot" :class="{dirty:w.dirty}"></i>{{w.currentPage?'v'+w.currentPage.version+' · ':''}}{{w.dirty?'有未保存更改':w.currentPage?'已保存到服务器':'开始搭建你的页面'}}</span></div>
+          <div class="page-identity">
+            <!-- 只有已经保存到服务器的页面才有可改名的 ID。 -->
+            <a-button v-if="w.currentPage" type="link" size="small" :disabled="w.busy"
+              title="点击修改页面名称" @click="openRename">
+              <b>{{ w.currentPage.name }}</b>
+            </a-button>
+            <b v-else>未命名页面</b>
+            <span><i class="save-dot" :class="{dirty:w.dirty}"></i>{{w.currentPage?'v'+w.currentPage.version+' · ':''}}{{w.dirty?'有未保存更改':w.currentPage?'已保存到服务器':'开始搭建你的页面'}}</span>
+          </div>
           <a-button v-if="w.currentPage" :disabled="w.busy" @click="openVersions">历史版本</a-button>
           <a-button type="primary" :loading="w.busy" @click="saveCurrentPage"><template #icon><SaveOutlined /></template>{{w.currentPage?'保存修改':'保存'}}</a-button>
         </div>
@@ -50,6 +58,19 @@
       <a-form :model="saveForm" layout="vertical">
         <a-form-item label="页面名称"><a-input v-model:value="saveForm.name" :maxlength="128" :disabled="w.busy" placeholder="请输入不重复的页面名称" /></a-form-item>
         <a-form-item label="页面描述"><a-textarea v-model:value="saveForm.description" :maxlength="2000" :disabled="w.busy" placeholder="可选" /></a-form-item>
+      </a-form>
+    </a-modal>
+
+    <!-- 改名失败时保持弹窗打开，保留用户输入。 -->
+    <a-modal class="editor-dialog" v-model:open="showRenameModal" title="修改页面名称"
+      ok-text="保存" :confirm-loading="w.busy" :closable="!w.busy" :mask-closable="!w.busy"
+      :keyboard="!w.busy" :cancel-button-props="{ disabled: w.busy }" @ok="submitRename">
+      <a-alert v-if="renameError" type="error" show-icon :message="renameError" style="margin-bottom:12px" />
+      <a-form layout="vertical">
+        <a-form-item label="新名称">
+          <a-input v-model:value="renameName" aria-label="新名称" :maxlength="128" :disabled="w.busy"
+            @press-enter="submitRename" />
+        </a-form-item>
       </a-form>
     </a-modal>
 
@@ -145,6 +166,9 @@ async function restorePageOnStartup() {
   }
 }
 const showSaveModal = ref(false)
+const showRenameModal = ref(false)
+const renameName = ref('')
+const renameError = ref('')
 const showLoadModal = ref(false)
 const showVersionsModal = ref(false)
 const saveForm = reactive({ name: '', description: '' })
@@ -163,6 +187,23 @@ const versionColumns = [
 const formatTime = (value: string) => new Date(value).toLocaleString()
 async function openList() { showLoadModal.value = true; await w.refreshPages() }
 async function openVersions() { showVersionsModal.value = true; await w.loadVersions() }
+function openRename() {
+  if (!w.currentPage || w.busy) return
+  renameName.value = w.currentPage.name
+  renameError.value = ''
+  showRenameModal.value = true
+}
+
+async function submitRename() {
+  if (!showRenameModal.value || w.busy) return
+  renameError.value = ''
+  if (await w.renamePage(renameName.value)) {
+    showRenameModal.value = false
+  } else {
+    renameError.value = w.error || '暂时无法修改页面名称'
+  }
+}
+
 async function handleSave() {
   if (await w.createPage(saveForm.name, saveForm.description)) {
     showSaveModal.value = false
