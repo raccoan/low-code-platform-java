@@ -22,6 +22,8 @@
           </div>
           <a-button v-if="w.currentPage" :disabled="w.busy" @click="openVersions">历史版本</a-button>
           <a-button type="primary" :loading="w.busy" @click="saveCurrentPage"><template #icon><SaveOutlined /></template>{{w.currentPage?'保存修改':'保存'}}</a-button>
+          <!-- 【登录接入】当前用户身份与登录/退出入口。 -->
+          <AuthStatus />
         </div>
       </div>
     </a-layout-header>
@@ -137,6 +139,8 @@ import CanvasArea from './components/CanvasArea.vue'
 import PropsPanel from './components/PropsPanel.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import DraftRecovery from './components/DraftRecovery.vue'
+// 【登录接入】独立身份组件，避免认证状态与画布草稿逻辑耦合。
+import AuthStatus from './components/AuthStatus.vue'
 import { useEditorStore } from './store/editor'
 import { usePageWorkspace } from './composables/usePageWorkspace'
 import { useDraftWorkspace } from './composables/useDraftWorkspace'

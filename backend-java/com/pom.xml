@@ -74,6 +74,11 @@
 			<artifactId>mybatis-spring-boot-starter</artifactId>
 			<version>4.0.0</version>
 		</dependency>
+<!--		登录认证所需组件-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
 	</dependencies>
 
 	<build>

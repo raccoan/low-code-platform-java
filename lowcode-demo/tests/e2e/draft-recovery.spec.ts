@@ -5,9 +5,14 @@ import type { PageDetail } from '../../src/api/client'
 async function mockBackend(page: Page) {
   const pages = new Map<string, PageDetail>()
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Content-Type' }
-  await page.route('http://localhost:8080/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
+    // 【登录接入】草稿测试模拟未登录状态，当前页面操作仍可独立验收。
+    if (path === '/api/auth/me') {
+      await route.fulfill({ status: 401 })
+      return
+    }
     if (request.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' } })
       return

@@ -1,0 +1,98 @@
+package lowcode.com;
+
+import jakarta.servlet.Filter;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// 验收真实认证过滤器、Service 和 Controller，仅以测试 Mapper 替代 MySQL，避免修改实际用户表。
+@SpringJUnitConfig(AuthControllerTests.TestConfig.class)
+@WebAppConfiguration
+class AuthControllerTests {
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    @Qualifier("springSecurityFilterChain")
+    private Filter securityFilter;
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();
+    }
+
+    @Test
+    void authenticatesUserAndRestoresIdentityFromSession() throws Exception {
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+        MockHttpSession session = new MockHttpSession();
+        Csrf csrf = getCsrf(session);
+        // 测试错误密码和缺少 CSRF 的请求均无法建立身份。
+        mvc.perform(post("/api/auth/login").session(session)
+                        .param("username", "alice").param("password", "wrong")
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/login").session(session)
+                        .param("username", "alice").param("password", "test123456"))
+                .andExpect(status().isForbidden());
+
+        csrf = getCsrf(session);
+        var login = mvc.perform(post("/api/auth/login").session(session)
+                        .param("username", "alice").param("password", "test123456")
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk()).andReturn();
+        session = (MockHttpSession) login.getRequest().getSession(false);
+
+        // 独立请求通过 Session 恢复认证对象，Controller 返回数据库用户 ID。
+        mvc.perform(get("/api/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(1))
+                .andExpect(jsonPath("$.data.username").value("alice"));
+
+        csrf = getCsrf(session);
+        mvc.perform(post("/api/auth/logout").session(session)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    // 模拟浏览器从 CSRF 接口取 Token 和请求头名称。
+    private Csrf getCsrf(MockHttpSession session) throws Exception {
+        String body = mvc.perform(get("/api/auth/csrf").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var json = new JsonMapper().readTree(body);
+        return new Csrf(json.get("headerName").asText(), json.get("token").asText());
+    }
+
+    private record Csrf(String headerName, String token) {}
+
+    @TestConfiguration
+    @EnableWebMvc
+    @EnableWebSecurity
+    @Import({SecurityConfig.class, LoginUserService.class, AuthController.class})
+    static class TestConfig {
+        @Bean
+        UserMapper userMapper(PasswordEncoder encoder) {
+            String hash = encoder.encode("test123456");
+            return username -> "alice".equals(username) ? new UserMapper.UserRow(1L, "alice", hash) : null;
+        }
+    }
+}
