@@ -24,6 +24,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Import({
+        SecurityConfig.class,
+        LoginUserService.class,
+        RegistrationService.class,
+        AuthController.class
+})
+
 // 验收真实认证过滤器、Service 和 Controller，仅以测试 Mapper 替代 MySQL，避免修改实际用户表。
 @SpringJUnitConfig(AuthControllerTests.TestConfig.class)
 @WebAppConfiguration
@@ -92,7 +99,20 @@ class AuthControllerTests {
         @Bean
         UserMapper userMapper(PasswordEncoder encoder) {
             String hash = encoder.encode("test123456");
-            return username -> "alice".equals(username) ? new UserMapper.UserRow(1L, "alice", hash) : null;
+            return new UserMapper() {
+
+                @Override
+                public UserRow findByUsername(String username) {
+                    return "alice".equals(username)
+                            ? new UserRow(1L, "alice", hash)
+                            : null;
+                }
+
+                @Override
+                public int insertUser(String username, String passwordHash) {
+                    return 1;
+                }
+            };
         }
     }
 }

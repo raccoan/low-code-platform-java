@@ -18,6 +18,17 @@ public interface UserMapper {
     })
     UserRow findByUsername(@Param("username") String username);
 
+//    接收用户名和密码哈希，在用户表创建新用户
+    @Insert("""
+            INSERT INTO lc_users(username,password_hash)
+            VALUES (#{username},#{passwordHash})
+            """)
+    int insertUser(
+            @Param("username") String username,
+            @Param("passwordHash")  String passwordHash
+    );
+
+
     // 数据库查询结果，只在后端认证过程中使用。
     record UserRow(
             Long id,
