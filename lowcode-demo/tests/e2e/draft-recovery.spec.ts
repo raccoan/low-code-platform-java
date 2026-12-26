@@ -8,9 +8,9 @@ async function mockBackend(page: Page) {
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
-    // 【登录接入】草稿测试模拟未登录状态，当前页面操作仍可独立验收。
+    // 【独立认证页面】模拟已登录用户，草稿测试直接进入工作台。
     if (path === '/api/auth/me') {
-      await route.fulfill({ status: 401 })
+      await route.fulfill({ status: 200, json: { success: true, data: { id: 1, username: 'alice' } } })
       return
     }
     if (request.method() === 'OPTIONS') {

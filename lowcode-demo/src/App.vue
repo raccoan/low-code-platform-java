@@ -23,7 +23,7 @@
           <a-button v-if="w.currentPage" :disabled="w.busy" @click="openVersions">历史版本</a-button>
           <a-button type="primary" :loading="w.busy" @click="saveCurrentPage"><template #icon><SaveOutlined /></template>{{w.currentPage?'保存修改':'保存'}}</a-button>
           <!-- 【登录接入】当前用户身份与登录/退出入口。 -->
-          <AuthStatus />
+          <AuthStatus :user="user" :before-logout="prepareLogout" :disabled="w.busy" @signed-out="emit('signed-out')" />
         </div>
       </div>
     </a-layout-header>
@@ -144,16 +144,28 @@ import AuthStatus from './components/AuthStatus.vue'
 import { useEditorStore } from './store/editor'
 import { usePageWorkspace } from './composables/usePageWorkspace'
 import { useDraftWorkspace } from './composables/useDraftWorkspace'
-import { BASE_URL } from './api/client'
+import { BASE_URL, type CurrentUser } from './api/client'
+
+// 【独立认证页面】用户身份由应用入口确认后传入工作台。
+const props = defineProps<{ user: CurrentUser }>()
+const emit = defineEmits<{ 'signed-out': [] }>()
 
 // 【新增】只调整Ant Design视觉令牌，不更改页面/版本接口。
 const editorTheme = { token: { colorPrimary:'#7563bd', colorInfo:'#7563bd', colorText:'#45485e', colorBorder:'#e7e7ef', borderRadius:8, fontSize:12, controlHeight:33, fontFamily:'Inter, Segoe UI, Microsoft YaHei, sans-serif' } }
 const editorStore = useEditorStore()
 // 【新增】请求状态和版本逻辑独立为组合式函数，便于验证冲突不丢本地编辑。
-const w = reactive(useDraftWorkspace(editorStore, usePageWorkspace(editorStore)))
+// 切换登录账号时重新初始化画布，草稿按真实用户 ID 设置作用域。
+editorStore.loadDocument([])
+const w = reactive(useDraftWorkspace(editorStore, usePageWorkspace(editorStore), { scope: `user:${BASE_URL}:${props.user.id}` }))
+
+// 退出时先持久化未保存的本地草稿，失败时保留当前编辑状态。
+async function prepareLogout() {
+  if (w.busy) return false
+  return !w.dirty || await w.flushDraft()
+}
 
 // 同一个标签页刷新后按 ID 重新加载服务器页面，未保存内容继续由 IndexedDB 草稿管理。
-const lastPageKey = 'lowcode:last-open-page:' + BASE_URL
+const lastPageKey = `lowcode:last-open-page:${BASE_URL}:${props.user.id}`
 function readLastPageId() {
   try { return window.sessionStorage.getItem(lastPageKey) }
   catch { return null }

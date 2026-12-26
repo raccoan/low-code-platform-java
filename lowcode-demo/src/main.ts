@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 
-import App from './App.vue'
+// 【独立认证页面】入口先确认会话，再决定挂载认证页面或工作台。
+import App from './AuthGate.vue'
 
 import Antd from 'ant-design-vue'
 

@@ -35,6 +35,15 @@ async function getCsrfToken(): Promise<CsrfToken> {
 export const api = {
   // 【登录接入】认证接口由 Spring Security 过滤器和 AuthController 共同提供。
   auth: {
+    // 【注册接入】注册沿用 CSRF 防护，JSON 交给 AuthController；成功后由用户登录。
+    async register(username: string, password: string): Promise<void> {
+      const csrf = await getCsrfToken()
+      await request<never>('/auth/register', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+        body: JSON.stringify({ username, password }),
+      })
+    },
     // 用浏览器携带的 Session Cookie 查询身份，401 表示匿名状态。
     async me(): Promise<CurrentUser | null> {
       const response = await fetch(BASE_URL + '/auth/me', { credentials: 'same-origin' })
