@@ -91,14 +91,14 @@ public class PageService {
 
 
 
-    @CacheEvict(cacheNames = "page-list",allEntries = true)
+    @CacheEvict(cacheNames = "page-list",key = "#ownerId")
     // 来源：Vue 点「保存修改」提交的请求。先校验版本号和新画布，再保存。
     @Transactional
-    public PageDetail updatePage(String id, PageUpdateRequest request) {
+    public PageDetail updatePage(String id, PageUpdateRequest request,Long ownerId) {
         int expectedVersion = requireExpectedVersion(request.expectedVersion());
         schemaValidator.validateDocument(request.schema());
 
-        PageDetail saved = savePageRevision(id, expectedVersion, request.schema());
+        PageDetail saved = savePageRevision(id, expectedVersion, request.schema(),ownerId);
 
 // 先交给 Spring，等数据库事务提交后再发给 RabbitMQ。
         eventPublisher.publishEvent(new PageSavedEvent(
@@ -120,33 +120,48 @@ public class PageService {
     }
 
     // 接收已确认的版本号和要保存的画布。成功后把新版本详情交回调用方。
-    private PageDetail savePageRevision(String id, int expectedVersion, JsonNode schema) {
-        // 历史快照可能来自旧数据，保存前仍检查画布的基本数组格式。
+
+    private PageDetail savePageRevision(
+            String id,
+            int expectedVersion,
+            JsonNode schema,
+            Long ownerId
+    ) {
         if (schema == null || !schema.isArray()) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "画布 schema 必须是数组");
+                    HttpStatus.BAD_REQUEST,
+                    "画布 schema 必须是数组"
+            );
         }
 
         String schemaJson = schema.toString();
 
-        // SQL 同时匹配页面 ID 和旧版本号，防止旧标签页覆盖新内容。
+        // 同时校验页面 ID、版本号、用户归属。
         int changed = pageRepository.updateSchemaIFVersionMatches(
-                id, expectedVersion, schemaJson);
+                id, expectedVersion, schemaJson, ownerId
+        );
 
         if (changed == 0) {
-            if (pageRepository.findById(id).isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
+            if (pageRepository.findOwnedById(id, ownerId).isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "页面不存在"
+                );
             }
+
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "页面已被修改，请重新加载后保存");
+                    HttpStatus.CONFLICT,
+                    "页面已被修改，请重新加载后保存"
+            );
         }
 
-        // 当前页面已升到下一版，历史表也写入同一个新版本。
-        pageRepository.insertVersion(id, expectedVersion + 1, schemaJson);
-        return pageRepository.findById(id)
-                .orElseThrow(() -> new IllegalStateException("保存后未找到页面"));
-    }
+        pageRepository.insertVersion(
+                id, expectedVersion + 1, schemaJson
+        );
 
+        return pageRepository.findOwnedById(id, ownerId)
+                .orElseThrow(() ->
+                        new IllegalStateException("保存后未找到页面"));
+    }
 
     // 在同一事务中锁定页面、核对版本，再清理旧快照。
     @Transactional
@@ -176,19 +191,36 @@ public class PageService {
 
 //    前端页面点击恢复版本 读取历史指定画布 并保存为最新的当前版本
 
-    @Transactional
-    @CacheEvict(cacheNames = "page-list", allEntries = true)
-    public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
-        // 先拿到同一把页面锁，再读取快照，避免恢复刚被清理的版本。
-        if (pageRepository.lockCurrentVersion(pageId) == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面版本不存在");
-        }
-        VersionDetail snapshot = pageRepository.findVersionDetail(pageId, version)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "页面版本不存在"));
-        // 画布来自已保存的历史快照，版本检查使用 Vue 仍在编辑的版本。
-        int expectedVersion = requireExpectedVersion(request.expectedVersion());
-        return savePageRevision(pageId, expectedVersion, snapshot.schema());
 
+    @Transactional
+    @CacheEvict(cacheNames = "page-list", key = "#ownerId")
+    public PageDetail restoreVersion(
+            String pageId,
+            int version,
+            VersionRestoreRequest request,
+            Long ownerId
+    ) {
+        // 确认页面归属，并锁定页面记录。
+        if (pageRepository.lockOwnedCurrentVersion(
+                pageId, ownerId) == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "页面版本不存在"
+            );
+        }
+
+        VersionDetail snapshot =
+                pageRepository.findVersionDetail(pageId, version)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "页面版本不存在"
+                        ));
+
+        int expectedVersion =
+                requireExpectedVersion(request.expectedVersion());
+
+        return savePageRevision(
+                pageId, expectedVersion, snapshot.schema(), ownerId
+        );
     }
 
     @CacheEvict(cacheNames = "page-list", allEntries = true)

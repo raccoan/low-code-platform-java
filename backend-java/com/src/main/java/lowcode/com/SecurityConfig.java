@@ -25,6 +25,11 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**", "/api/pages")
                 .requestMatchers(HttpMethod.GET, "/api/pages/{id}")
                 .requestMatchers(HttpMethod.HEAD, "/api/pages/{id}")
+                .requestMatchers(HttpMethod.PUT, "/api/pages/{id}")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/versions/page/{pageId}/{version}/restore"
+                )
         );
 
         // 登录和获取 CSRF Token 允许匿名访问，其余认证接口要求登录。

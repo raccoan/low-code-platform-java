@@ -88,8 +88,15 @@ export const api = {
         body: JSON.stringify(data),
       })
     },
-    // 【新增】发送读取页面时的版本，不临时取最新版本来覆盖旧编辑。
-    update: (id: string, data: { name?: string; description?: string; schema?: ComponentSchema[]; expectedVersion: number }) => request<PageDetail>('/pages/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
+    // 【写入权限】保存修改携带当前会话的 CSRF Token，旧编辑版本仍由调用方提供。
+    async update(id: string, data: { name?: string; description?: string; schema?: ComponentSchema[]; expectedVersion: number }) {
+      const csrf = await getCsrfToken()
+      return request<PageDetail>('/pages/' + encodeURIComponent(id), {
+        method: 'PUT', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+        body: JSON.stringify(data),
+      })
+    },
     delete: (id: string, expectedVersion: number) => request<never>('/pages/' + encodeURIComponent(id) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
     // ID 放进路径，新名称放进 JSON 请求体。
     rename: (id: string, name: string) =>
@@ -104,6 +111,14 @@ export const api = {
       request<number>('/versions/page/' + encodeURIComponent(pageId) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
     list: (pageId: string) => request<VersionMeta[]>('/versions/page/' + encodeURIComponent(pageId)),
     get: (pageId: string, version: number) => request<VersionDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version),
-    restore: (pageId: string, version: number, expectedVersion: number) => request<PageDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version + '/restore', { method: 'POST', body: JSON.stringify({ expectedVersion }) }),
+    // 【写入权限】恢复历史也要写当前画布，因此同样携带 CSRF Token。
+    async restore(pageId: string, version: number, expectedVersion: number) {
+      const csrf = await getCsrfToken()
+      return request<PageDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version + '/restore', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+        body: JSON.stringify({ expectedVersion }),
+      })
+    },
   },
 }

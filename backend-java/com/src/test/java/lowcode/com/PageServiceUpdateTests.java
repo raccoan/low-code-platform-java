@@ -32,14 +32,18 @@ class PageServiceUpdateTests {
         PageRepository repository = new PageRepository(null,null) {
             @Override
             public int updateSchemaIFVersionMatches(
-                    String id, int expectedVersion, String schemaJson) {
+                    String id, int expectedVersion, String schemaJson,Long ownerId) {
                 assertEquals("page-1", id);
                 assertEquals(2, expectedVersion);
+                assertEquals(1L, ownerId);
                 return 0;
             }
 
             @Override
-            public Optional<PageDetail> findById(String id) {
+            public Optional<PageDetail> findOwnedById(
+                    String id,
+                    Long ownerId
+            ) {
                 return existingPage;
             }
 
@@ -54,7 +58,7 @@ class PageServiceUpdateTests {
         var request = new PageUpdateRequest(new JsonMapper().readTree("[]"), 2);
 
         var error = assertThrows(ResponseStatusException.class,
-                () -> service.updatePage("page-1", request));
+                () -> service.updatePage("page-1", request,1L));
 
         assertEquals(expectedStatus, error.getStatusCode().value());
     }

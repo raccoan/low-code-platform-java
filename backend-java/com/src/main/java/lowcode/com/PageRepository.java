@@ -99,8 +99,15 @@ public class PageRepository {
 
 //    尝试更新
 // 只在当前版本等于前端预期版本时更新画布，返回影响行数供 Service 判断冲突。
-public int updateSchemaIFVersionMatches(String id, int expectedVersion, String schemaJson) {
-    return pageVersionMapper.updateSchemaIfVersionMatches(id, expectedVersion, schemaJson);
+public int updateSchemaIFVersionMatches(
+        String id,
+        int expectedVersion,
+        String schemaJson,
+        Long ownerId
+) {
+    return pageVersionMapper.updateSchemaIfVersionMatches(
+            id, expectedVersion, schemaJson, ownerId
+    );
 }
 
 
@@ -118,6 +125,16 @@ public int updateSchemaIFVersionMatches(String id, int expectedVersion, String s
 
     public int deleteOlderVersions(String pageId, int currentVersion) {
         return pageVersionMapper.deleteOlderVersions(pageId, currentVersion);
+    }
+
+    // 锁定指定用户所属的页面。
+    public Integer lockOwnedCurrentVersion(
+            String pageId,
+            Long ownerId
+    ) {
+        return pageVersionMapper.lockOwnedCurrentVersion(
+                pageId, ownerId
+        );
     }
 
     // 查询页面的历史版本，最新版本在前。

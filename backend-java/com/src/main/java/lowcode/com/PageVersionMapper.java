@@ -61,20 +61,22 @@ public interface PageVersionMapper {
     );
 
 //    更新当前画布，当数据库版本==前端预期版本时，才更新并升级。
-    @Update("""
-                UPDATE lc_pages
-                SET `schema` = #{schemaJson},
-                    revision = revision + 1,
-                    updated_at = UTC_TIMESTAMP()
-                WHERE id = #{id}
-                    AND revision = #{expectedVersion}
-            
-            """)
-    int updateSchemaIfVersionMatches(
-            @Param("id") String id,
-            @Param("expectedVersion") int expectedVersion,
-            @Param("schemaJson") String schemaJson
-    );
+@Update("""
+    UPDATE lc_pages
+    SET `schema` = #{schemaJson},
+        revision = revision + 1,
+        updated_at = UTC_TIMESTAMP()
+    WHERE id = #{id}
+      AND revision = #{expectedVersion}
+      AND owner_id = #{ownerId}
+    """)
+int updateSchemaIfVersionMatches(
+        @Param("id") String id,
+        @Param("expectedVersion") int expectedVersion,
+        @Param("schemaJson") String schemaJson,
+        @Param("ownerId") Long ownerId
+);
+
 //    把新版本的画布写入历史表
     @Insert("""
                 INSERT INTO lc_page_versions (id,page_id,version,`schema`,created_at)
@@ -176,8 +178,21 @@ public interface PageVersionMapper {
     );
 
     // 锁定当前页面，串行处理同一页面的清理、保存与恢复。
+    // 锁定当前页面，供现有的旧版本清理业务使用。
     @Select("SELECT revision FROM lc_pages WHERE id = #{pageId} FOR UPDATE")
     Integer lockCurrentVersion(@Param("pageId") String pageId);
+    // 只有页面属于当前用户时，才能取得该行的锁。
+    @Select("""
+    SELECT revision
+    FROM lc_pages
+    WHERE id = #{pageId}
+      AND owner_id = #{ownerId}
+    FOR UPDATE
+    """)
+    Integer lockOwnedCurrentVersion(
+            @Param("pageId") String pageId,
+            @Param("ownerId") Long ownerId
+    );
 
     // 删除当前页的旧快照，保留当前版本。
     @Delete("""

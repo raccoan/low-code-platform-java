@@ -213,7 +213,11 @@ test('旧Node响应缺少version时拒绝载入', async () => {
 function clientSetup(status = 200, result = ok({})) {
   const calls = []
   const source = fs.readFileSync(new URL('api/client.ts', root), 'utf8').replace('import.meta.env.VITE_API_BASE_URL', 'undefined')
-  const context = { exports: {}, fetch: async (url, options) => { calls.push({ url, options }); return { ok: status < 400, status, json: async () => result } } }
+  const context = { exports: {}, fetch: async (url, options) => {
+    calls.push({ url, options })
+    if (url.endsWith('/auth/csrf')) return { ok: true, status: 200, json: async () => ({ headerName: 'X-CSRF-TOKEN', token: 'test-token' }) }
+    return { ok: status < 400, status, json: async () => result }
+  } }
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, context)
   return { ...context.exports, calls }
 }
@@ -222,10 +226,15 @@ test('API保存、恢复与删除准确传入expectedVersion', async () => {
   await api.pages.update('p/1', { schema: [], expectedVersion: 3 })
   await api.versions.restore('p/1', 1, 3)
   await api.pages.delete('p/1', 3)
-  assert.equal(JSON.parse(calls[0].options.body).expectedVersion, 3)
-  assert.equal(JSON.parse(calls[1].options.body).expectedVersion, 3)
-  assert.match(calls[0].url, /p%2F1$/)
-  assert.match(calls[2].url, /expectedVersion=3$/)
+  // 【写入权限】保存和恢复前取 CSRF，随后请求继续携带原 expectedVersion。
+  const writes = calls.filter(call => !call.url.endsWith('/auth/csrf'))
+  assert.equal(calls.filter(call => call.url.endsWith('/auth/csrf')).length, 2)
+  assert.equal(writes[0].options.headers['X-CSRF-TOKEN'], 'test-token')
+  assert.equal(writes[1].options.headers['X-CSRF-TOKEN'], 'test-token')
+  assert.equal(JSON.parse(writes[0].options.body).expectedVersion, 3)
+  assert.equal(JSON.parse(writes[1].options.body).expectedVersion, 3)
+  assert.match(writes[0].url, /p%2F1$/)
+  assert.match(writes[2].url, /expectedVersion=3$/)
 })
 test('API将409保留成有状态码的异常', async () => {
   const { api } = clientSetup(409, { success: false, message: '页面已被修改' })

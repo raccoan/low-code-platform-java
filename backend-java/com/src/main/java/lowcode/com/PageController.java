@@ -71,10 +71,11 @@ public class PageController {
     @PutMapping("/api/pages/{id}")
     public ResponseEntity<Map<String,Object>> updatePage(
             @PathVariable("id") String id,
-            @RequestBody PageUpdateRequest request
+            @RequestBody PageUpdateRequest request,
+            @AuthenticationPrincipal LoginUser user
     ){
         try{
-            PageDetail page = pageService.updatePage(id,request);
+            PageDetail page = pageService.updatePage(id,request,user.getId());
             return ResponseEntity.ok(Map.of("success",true,"data",page));
         }catch (ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));
@@ -129,10 +130,11 @@ public class PageController {
     public ResponseEntity<Map<String,Object>> restoreVersion(
             @PathVariable("pageId") String pageId,
             @PathVariable("version") int version,
-            @RequestBody VersionRestoreRequest request
+            @RequestBody VersionRestoreRequest request,
+            @AuthenticationPrincipal LoginUser user
     ){
         try{
-            PageDetail page = pageService.restoreVersion(pageId,version,request);
+            PageDetail page = pageService.restoreVersion(pageId,version,request,user.getId());
             return ResponseEntity.ok(Map.of("success",true,"data",page));
         } catch(ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));

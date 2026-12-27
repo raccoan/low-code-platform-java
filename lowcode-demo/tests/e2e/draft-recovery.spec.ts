@@ -51,6 +51,11 @@ async function mockBackend(page: Page) {
       const record = pages.get(path.split('/').pop()!)
       if (!record) status = 404
       else if (request.method() === 'PUT') {
+        // 【写入权限】模拟后端校验保存修改请求携带的 CSRF Token。
+        if (request.headers()['x-csrf-token'] !== 'draft-test-token') {
+          await route.fulfill({ status: 403, json: { success: false, message: '缺少 CSRF Token' } })
+          return
+        }
         const body = request.postDataJSON()
         if (body.expectedVersion !== record.version) status = 409
         else {
