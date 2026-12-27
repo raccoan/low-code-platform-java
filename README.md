@@ -46,7 +46,7 @@ docker --context desktop-linux compose ps
 | --- | --- |
 | Vue 页面设计器 | `http://localhost:8081/lowcodeDemo/` |
 | Spring Boot 数据库连通检查 | `http://localhost:8080/ready` |
-| 页面列表 API（经 Nginx 转发） | `http://localhost:8081/api/pages` |
+| 页面列表 API（经 Nginx 转发，需登录） | `http://localhost:8081/api/pages` |
 | RabbitMQ 管理页 | `http://localhost:15672` |
 | Navicat 的 MySQL 连接 | 主机 `127.0.0.1`，端口 `3307`，用户名 `lowcode_app`，数据库 `lowcode_java` |
 
@@ -88,13 +88,12 @@ Spring Boot 启动后会声明主队列 `lowcode.page.saved`、死信交换机 `
 
 ```powershell
 Invoke-RestMethod 'http://localhost:8080/ready'
-Invoke-RestMethod 'http://localhost:8081/api/pages'
 .\scripts\test-page-revision.ps1
 ```
 
 - `/ready` 应返回 `success=True` 和 `database=lowcode_java`，表示后端能查询 MySQL。
-- `/api/pages` 应返回页面列表，表示 Nginx 能将请求转发给 Spring Boot。
-- 回归脚本会创建一张独立测试页，成功保存为 `v2`，再用旧版本提交一次。预期看到 `Stale save returned HTTP 409.` 和 `PASS: current version 2, history 1,2.`。测试页会保留在数据库里，供页面和历史记录验收。
+- 回归脚本会提示输入已注册的低代码账号，登录后使用同一 Session 和当前 CSRF Token 创建、保存及查询页面。成功保存为 `v2` 后，用旧版本提交一次，预期看到 `Stale save returned HTTP 409.` 和 `PASS: current version 2, history 1,2.`。测试页保留在所登录账号的名下，供页面和历史记录验收。
+- 使用 `.\scripts\test-page-revision.ps1 -BaseUrl 'http://localhost:8081'` 可通过 Nginx 转发地址执行同一套回归。也可传入 `-Credential` 参数复用 `Get-Credential` 获得的凭据。
 
 用脚本打印的页面 ID 查后端消费日志：
 
@@ -104,12 +103,12 @@ docker --context desktop-linux compose logs --tail 100 backend |
     Select-String -SimpleMatch "pageId=$pageId"
 ```
 
-预期看到一条该页面的 `version=2` 消费记录。最后打开 Vue 页面设计器，点「打开页面」，确认列表里能找到这张测试页。
+预期看到一条该页面的 `version=2` 消费记录。最后使用同一个账号登录 Vue 页面设计器，点「打开页面」，确认列表里能找到这张测试页。
 
 ### 常见排查
 
 - **8080 已被占用**。先执行 `docker --context desktop-linux compose ps`，确认 Docker 后端是否已经占用 `8080`。使用 Docker 运行项目时，通过容器访问后端即可。
-- **页面能打开，但 API 调用失败**。分别检查 `http://localhost:8080/ready` 和 `http://localhost:8081/api/pages`，判断问题在后端还是 Nginx 转发。
+- **页面能打开，但 API 调用失败**。检查 `http://localhost:8080/ready`，再通过 8080 和 8081 分别运行登录后的回归脚本，判断问题在后端还是 Nginx 转发。匿名访问受保护的读取接口返回 401；写入缺少有效 CSRF Token 时返回 403。
 - **收到拒绝日志，但死信队列没增加**。在 RabbitMQ 管理页确认策略的正则匹配主队列，并核对死信交换机和路由键的名称。
 
 ## 主要代码位置
