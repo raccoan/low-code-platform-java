@@ -1,0 +1,128 @@
+name: CI
+
+# 主分支提交、面向主分支的 PR，以及手动触发均运行检查。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# CI 只需要读取仓库代码。
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend - Java 21
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # 为完整 Spring Boot 测试启动独立的临时依赖服务。
+    # 下列账号和密码仅用于本次 CI 容器。
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: lowcode_java
+          MYSQL_USER: ci_app
+          MYSQL_PASSWORD: ci-app-pass
+          MYSQL_ROOT_PASSWORD: ci-root-pass
+        ports:
+          - 13306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 16379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+      rabbitmq:
+        image: rabbitmq:4.2-management
+        env:
+          RABBITMQ_DEFAULT_USER: ci_mq
+          RABBITMQ_DEFAULT_PASS: ci-mq-pass
+        ports:
+          - 15673:5672
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q check_running"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # Spring Boot 从环境变量读取运行器上的服务地址。
+    env:
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:13306/lowcode_java
+      SPRING_DATASOURCE_USERNAME: ci_app
+      SPRING_DATASOURCE_PASSWORD: ci-app-pass
+      SPRING_DATA_REDIS_HOST: 127.0.0.1
+      SPRING_DATA_REDIS_PORT: '16379'
+      SPRING_RABBITMQ_HOST: 127.0.0.1
+      SPRING_RABBITMQ_PORT: '15673'
+      SPRING_RABBITMQ_USERNAME: ci_mq
+      SPRING_RABBITMQ_PASSWORD: ci-mq-pass
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # 安装 JDK 21，并缓存 Maven 下载的依赖。
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend-java/com/pom.xml
+
+      # 服务容器没有挂载项目目录，按文件名顺序显式执行数据库迁移。
+      - name: Initialize database
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          for file in backend-java/com/src/main/java/lowcode/com/sql/*.sql; do
+            echo "Applying $file"
+            docker exec -i -e MYSQL_PWD=ci-root-pass "$MYSQL_CONTAINER" mysql -uroot lowcode_java < "$file"
+          done
+
+      # Wrapper 使用项目指定的 Maven 版本，verify 编译、测试、打包并执行验证。
+      - name: Test and build backend
+        working-directory: backend-java/com
+        run: bash ./mvnw -B verify
+
+  frontend:
+    name: Frontend - Node 24
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Node 版本与前端 Dockerfile 一致，缓存 npm 下载的依赖。
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: lowcode-demo/package-lock.json
+
+      # 按锁文件安装确定的依赖版本，再执行测试和生产构建。
+      - name: Install dependencies
+        working-directory: lowcode-demo
+        run: npm ci
+
+      - name: Test frontend
+        working-directory: lowcode-demo
+        run: npm test
+
+      - name: Build frontend
+        working-directory: lowcode-demo
+        run: npm run build
