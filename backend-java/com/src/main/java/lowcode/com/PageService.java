@@ -87,6 +87,7 @@ public class PageService {
     // 新建所属页面与 v1 历史快照，两次写入在同一事务中。
     public PageDetail createPage(PageCreateRequest request,Long ownerId){
             String name = requirePageName(request.name());
+            String nameKey = name.toLowerCase(Locale.ROOT);
             String description = request.description() == null?"":request.description();
 
         // 分别校验描述和画布，让前端能收到对应字段的报错。
