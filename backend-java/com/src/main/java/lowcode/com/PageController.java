@@ -28,12 +28,24 @@ public class PageController {
     }
 
     @GetMapping("/api/pages/{id}")
-    public ResponseEntity<Map<String,Object>> getPage(@PathVariable("id") String id) {
-        Optional<PageDetail> page = pageService.getPage(id);
-        if (page.isEmpty()){
-            return ResponseEntity.status(404).body(Map.of("success",false,"message","页面不存在"));
+    public ResponseEntity<Map<String, Object>> getPage(
+            @PathVariable("id") String id,
+            @AuthenticationPrincipal LoginUser user
+    ) {
+        Optional<PageDetail> page =
+                pageService.getPage(id, user.getId());
+
+        if (page.isEmpty()) {
+            return ResponseEntity.status(404)
+                    .body(Map.of(
+                            "success", false,
+                            "message", "页面不存在"
+                    ));
         }
-        return ResponseEntity.ok(Map.of("success",true,"data",page.get()));
+
+        return ResponseEntity.ok(
+                Map.of("success", true, "data", page.get())
+        );
     }
 
     @PostMapping("/api/pages")

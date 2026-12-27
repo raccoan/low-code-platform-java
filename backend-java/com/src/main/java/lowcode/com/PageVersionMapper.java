@@ -104,7 +104,7 @@ public interface PageVersionMapper {
         FROM lc_pages
         WHERE id = #{id}
         """)
-    @Results({
+    @Results(id = "pageDetailRow",value={
             @Result(column = "id", property = "id", javaType = String.class),
             @Result(column = "name", property = "name", javaType = String.class),
             @Result(column = "description", property = "description", javaType = String.class),
@@ -114,6 +114,25 @@ public interface PageVersionMapper {
             @Result(column = "schema", property = "schemaJson", javaType = String.class)
     })
     Map<String, Object> findPageById(@Param("id") String id);
+
+    // 同时根据页面 ID 与所属用户 ID 查询页面详情。
+    @Select("""
+    SELECT id,
+           name,
+           description,
+           DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc,
+           DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updated_at_utc,
+           revision,
+           `schema`
+    FROM lc_pages
+    WHERE id = #{id}
+      AND owner_id = #{ownerId}
+    """)
+    @ResultMap("pageDetailRow")
+    Map<String, Object> findOwnedPageById(
+            @Param("id") String id,
+            @Param("ownerId") Long ownerId
+    );
 
     // 查询「打开页面」弹窗所需的摘要，按创建时间倒序，同一时间按 ID 倒序。
     @Select("""

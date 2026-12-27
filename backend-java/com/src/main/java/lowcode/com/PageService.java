@@ -36,8 +36,8 @@ public class PageService {
         return pageRepository.findAll(ownerId);
     }
 
-    public Optional<PageDetail> getPage(String id){
-            return pageRepository.findById(id);
+    public Optional<PageDetail> getPage(String id,Long ownerId) {
+            return pageRepository.findOwnedById(id,ownerId);
         }
 
 

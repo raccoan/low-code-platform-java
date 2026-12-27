@@ -32,15 +32,33 @@ public class PageRepository {
         return pageVersionMapper.findPages(ownerId);
     }
 
+    // 原有内部页面查询方法。
     public Optional<PageDetail> findById(String id) {
-//        查询当前页面详情 查询不到返回空结果
-        Map<String,Object> row = pageVersionMapper.findPageById(id);
-        if (row == null){
+        return mapPageDetail(
+                pageVersionMapper.findPageById(id)
+        );
+    }
+
+    // 查询属于指定用户的页面。
+    public Optional<PageDetail> findOwnedById(
+            String id,
+            Long ownerId
+    ) {
+        return mapPageDetail(
+                pageVersionMapper.findOwnedPageById(id, ownerId)
+        );
+    }
+
+    // 将 Mapper 查询结果统一转换为 PageDetail。
+    private Optional<PageDetail> mapPageDetail(
+            Map<String, Object> row
+    ) {
+        if (row == null) {
             return Optional.empty();
         }
 
-//        复用JSON解析逻辑 把数据库的画布文本还原为结构化JSON
-        String schemaJson = (String)row.get("schemaJson");
+        String schemaJson = (String) row.get("schemaJson");
+
         PageDetail detail = new PageDetail(
                 (String) row.get("id"),
                 (String) row.get("name"),
@@ -50,8 +68,8 @@ public class PageRepository {
                 (Integer) row.get("version"),
                 jsonMapper.readTree(schemaJson)
         );
-        return Optional.of(detail);
 
+        return Optional.of(detail);
     }
 
     public void insertPage(

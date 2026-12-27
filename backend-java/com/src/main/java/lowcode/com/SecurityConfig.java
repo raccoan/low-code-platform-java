@@ -20,8 +20,13 @@ public class SecurityConfig {
     // 创建安全过滤器链，在请求进入 Controller 前完成认证与访问检查。
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        // 本轮仅保护认证模块，页面归属与权限隔离留待下一步。
-        http.securityMatcher("/api/auth/**","/api/pages");
+
+        http.securityMatchers(matchers -> matchers
+                .requestMatchers("/api/auth/**", "/api/pages")
+                .requestMatchers(HttpMethod.GET, "/api/pages/{id}")
+                .requestMatchers(HttpMethod.HEAD, "/api/pages/{id}")
+        );
+
         // 登录和获取 CSRF Token 允许匿名访问，其余认证接口要求登录。
 
         http.authorizeHttpRequests(auth -> auth
