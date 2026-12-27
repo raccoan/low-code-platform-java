@@ -10,6 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 
 class PageRequestBodyAdviceTests {
 
@@ -19,7 +24,7 @@ class PageRequestBodyAdviceTests {
     // 测试用的 Service。接收 Controller 传来的新建请求，记录调用并返回临时页面。
     private final PageService pageService = new PageService(null, null, event -> {}) {
         @Override
-        public PageDetail createPage(PageCreateRequest request) {
+        public PageDetail createPage(PageCreateRequest request,Long ownerId) {
             createCalls++;
             return new PageDetail("test-id", request.name(), "", "", "", 1, request.schema());
         }
@@ -29,7 +34,26 @@ class PageRequestBodyAdviceTests {
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new PageController(pageService))
             .setControllerAdvice(new PageRequestBodyAdvice())
+            .setCustomArgumentResolvers(
+                    new AuthenticationPrincipalArgumentResolver()
+            )
             .build();
+
+    @BeforeEach
+    void loginTestUser() {
+        LoginUser user = new LoginUser(1L, "alice", "test-hash");
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(
+                        user, null, user.getAuthorities()
+                )
+        );
+    }
+
+    @AfterEach
+    void clearTestUser() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void acceptsBodyAtLimit() throws Exception {

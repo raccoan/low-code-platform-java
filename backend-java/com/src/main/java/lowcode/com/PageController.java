@@ -8,6 +8,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 //接收前端HTTP请求,调用Service,并决定返回的状态码和JSON
 
@@ -19,8 +20,10 @@ public class PageController {
         this.pageService = pageService;
     }
     @GetMapping("/api/pages")
-    public Map<String,Object> listPages(){
-        List<PageMeta> pages = pageService.listPages();
+    public Map<String,Object> listPages(
+            @AuthenticationPrincipal LoginUser user
+    ){
+        List<PageMeta> pages = pageService.listPages(user.getId());
         return Map.of("success",true,"data",pages);
     }
 
@@ -34,9 +37,12 @@ public class PageController {
     }
 
     @PostMapping("/api/pages")
-    public ResponseEntity<Map<String,Object>> createPage(@RequestBody PageCreateRequest request){
+    public ResponseEntity<Map<String,Object>> createPage(
+            @RequestBody PageCreateRequest request,
+            @AuthenticationPrincipal LoginUser user
+    ){
         try{
-            PageDetail page = pageService.createPage(request);
+            PageDetail page = pageService.createPage(request,user.getId());
             return ResponseEntity.status(201).body(Map.of("success",true,"data",page));
         }catch (ResponseStatusException e){
             return ResponseEntity.status((e.getStatusCode())).body(Map.of("success",false,"message",e.getReason()));

@@ -13,6 +13,11 @@ async function mockBackend(page: Page) {
       await route.fulfill({ status: 200, json: { success: true, data: { id: 1, username: 'alice' } } })
       return
     }
+    // 【页面归属】模拟后端发出的 CSRF Token，验证创建请求提交该请求头。
+    if (path === '/api/auth/csrf') {
+      await route.fulfill({ status: 200, json: { headerName: 'X-CSRF-TOKEN', token: 'draft-test-token' } })
+      return
+    }
     if (request.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS' } })
       return
@@ -21,6 +26,10 @@ async function mockBackend(page: Page) {
     let status = 200
     let message = ''
     if (path === '/api/pages' && request.method() === 'POST') {
+      if (request.headers()['x-csrf-token'] !== 'draft-test-token') {
+        await route.fulfill({ status: 403, json: { success: false, message: '缺少 CSRF Token' } })
+        return
+      }
       const body = request.postDataJSON()
       const record: PageDetail = { ...body, id: 'page-1', version: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
       pages.set(record.id, record)

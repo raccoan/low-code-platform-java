@@ -124,6 +124,7 @@ public interface PageVersionMapper {
                DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%sZ') AS updated_at_utc,
                revision
         FROM lc_pages
+        WHERE owner_id = #{ownerId}
         ORDER BY created_at DESC, id DESC
         """)
 // 按现有 PageMeta 构造器的参数顺序传值。
@@ -135,23 +136,24 @@ public interface PageVersionMapper {
             @Arg(column = "updated_at_utc", javaType = String.class),
             @Arg(column = "revision", javaType = int.class)
     })
-    List<PageMeta> findPages();
+    List<PageMeta> findPages(@Param("ownerId") Long ownerId);
 
 
     // 写入新建页面的当前记录，初始版本为 1，创建和更新时间统一用 UTC。
     @Insert("""
         INSERT INTO lc_pages
-            (id, name, name_key, description, `schema`, revision, created_at, updated_at)
+            (id, name, name_key, description, `schema`, revision, created_at, updated_at,owner_id)
         VALUES
             (#{id}, #{name}, #{nameKey}, #{description}, #{schemaJson},
-             1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+             1, UTC_TIMESTAMP(), UTC_TIMESTAMP(),#{ownerId})
         """)
     void insertPage(
             @Param("id") String id,
             @Param("name") String name,
             @Param("nameKey") String nameKey,
             @Param("description") String description,
-            @Param("schemaJson") String schemaJson
+            @Param("schemaJson") String schemaJson,
+            @Param("ownerId") Long ownerId
     );
 
     // 锁定当前页面，串行处理同一页面的清理、保存与恢复。

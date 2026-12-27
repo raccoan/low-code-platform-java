@@ -79,7 +79,15 @@ export const api = {
   pages: {
     list: () => request<PageMeta[]>('/pages'),
     get: (id: string) => request<PageDetail>('/pages/' + encodeURIComponent(id)),
-    create: (data: { name: string; description?: string; schema: ComponentSchema[] }) => request<PageDetail>('/pages', { method: 'POST', body: JSON.stringify(data) }),
+    // 【页面归属】创建页面前获取当前会话的 CSRF Token，用户 ID 由后端认证信息提供。
+    async create(data: { name: string; description?: string; schema: ComponentSchema[] }) {
+      const csrf = await getCsrfToken()
+      return request<PageDetail>('/pages', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+        body: JSON.stringify(data),
+      })
+    },
     // 【新增】发送读取页面时的版本，不临时取最新版本来覆盖旧编辑。
     update: (id: string, data: { name?: string; description?: string; schema?: ComponentSchema[]; expectedVersion: number }) => request<PageDetail>('/pages/' + encodeURIComponent(id), { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: string, expectedVersion: number) => request<never>('/pages/' + encodeURIComponent(id) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),

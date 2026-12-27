@@ -28,8 +28,8 @@ public class PageRepository {
         this.pageVersionMapper = pageVersionMapper;
     }
 
-    public List<PageMeta> findAll(){
-        return pageVersionMapper.findPages();
+    public List<PageMeta> findAll(Long ownerId){
+        return pageVersionMapper.findPages(ownerId);
     }
 
     public Optional<PageDetail> findById(String id) {
@@ -59,10 +59,11 @@ public class PageRepository {
             String name,
             String nameKey,
             String description,
-            String schemaJson
+            String schemaJson,
+            Long ownerId
 
     ){
-        pageVersionMapper.insertPage(id, name, nameKey, description, schemaJson);
+        pageVersionMapper.insertPage(id, name, nameKey, description, schemaJson,ownerId);
     }
 
     public void insertInitialVersion(String pageId,String schemaJson){

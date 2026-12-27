@@ -6,6 +6,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpMethod;
 
 // 认证配置：管理密码验证、登录/退出过滤器及认证接口的访问规则。
 @Configuration
@@ -20,7 +21,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         // 本轮仅保护认证模块，页面归属与权限隔离留待下一步。
-        http.securityMatcher("/api/auth/**");
+        http.securityMatcher("/api/auth/**","/api/pages");
         // 登录和获取 CSRF Token 允许匿名访问，其余认证接口要求登录。
 
         http.authorizeHttpRequests(auth -> auth

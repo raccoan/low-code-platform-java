@@ -31,9 +31,9 @@ public class PageService {
     }
 
     // Vue 打开页面列表时调用。缓存未命中时才执行下面的数据库查询。
-    @Cacheable(cacheNames = "page-list", key = "'all'")
-    public List<PageMeta> listPages() {
-        return pageRepository.findAll();
+    @Cacheable(cacheNames = "page-list", key = "#ownerId")
+    public List<PageMeta> listPages(Long ownerId) {
+        return pageRepository.findAll(ownerId);
     }
 
     public Optional<PageDetail> getPage(String id){
@@ -51,7 +51,7 @@ public class PageService {
     }
 
     // 改名完成后清除页面列表缓存，使下次列表查询能读到新名称。
-    @CacheEvict(cacheNames = "page-list", key = "'all'")
+    @CacheEvict(cacheNames = "page-list", allEntries = true)
     @Transactional
     public String renamePage(String id, String requestedName) {
         String name = requirePageName(requestedName);
@@ -65,9 +65,9 @@ public class PageService {
     }
 
 
-    @CacheEvict(cacheNames = "page-list", key = "'all'")
+    @CacheEvict(cacheNames = "page-list", key = "#ownerId")
     @Transactional
-    public PageDetail createPage(PageCreateRequest request){
+    public PageDetail createPage(PageCreateRequest request,Long ownerId){
             String name = requirePageName(request.name());
             String description = request.description() == null?"":request.description();
 
@@ -83,14 +83,15 @@ public class PageService {
             String nameKey = name.toLowerCase(Locale.ROOT);
             String schemaJson = request.schema().toString();
 
-            pageRepository.insertPage(pageId,name,nameKey,description,schemaJson);
+            pageRepository.insertPage(pageId,name,nameKey,description,schemaJson,ownerId);
             pageRepository.insertInitialVersion(pageId,schemaJson);
 
             return pageRepository.findById(pageId).orElseThrow(()->new IllegalStateException("新建后未找到页面"));
     }
 
 
-    @CacheEvict(cacheNames = "page-list", key = "'all'")
+
+    @CacheEvict(cacheNames = "page-list",allEntries = true)
     // 来源：Vue 点「保存修改」提交的请求。先校验版本号和新画布，再保存。
     @Transactional
     public PageDetail updatePage(String id, PageUpdateRequest request) {
@@ -176,7 +177,7 @@ public class PageService {
 //    前端页面点击恢复版本 读取历史指定画布 并保存为最新的当前版本
 
     @Transactional
-    @CacheEvict(cacheNames = "page-list", key = "'all'")
+    @CacheEvict(cacheNames = "page-list", allEntries = true)
     public PageDetail restoreVersion(String pageId,int version,VersionRestoreRequest request){
         // 先拿到同一把页面锁，再读取快照，避免恢复刚被清理的版本。
         if (pageRepository.lockCurrentVersion(pageId) == null) {
@@ -190,7 +191,7 @@ public class PageService {
 
     }
 
-    @CacheEvict(cacheNames = "page-list", key = "'all'")
+    @CacheEvict(cacheNames = "page-list", allEntries = true)
 //    删除页面
     public void deletePage(String pageId,Integer expectedVersion){
             if (expectedVersion==null || expectedVersion<1){
