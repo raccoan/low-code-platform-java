@@ -20,6 +20,7 @@ import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import java.util.List;
 
+// RabbitMQ 保存事件组件：事务提交后发布，消费时持久化审计，并配置死信与重试。
 @Component
 public class PageSavedMessaging {
 
@@ -31,6 +32,7 @@ public class PageSavedMessaging {
 
     private final PageSavedAuditRepository auditRepository;
 
+    // 注入 RabbitMQ 发送器、JSON 编解码器及消费审计仓库。
     public PageSavedMessaging(
             RabbitTemplate rabbitTemplate,
             JsonMapper jsonMapper,
@@ -40,12 +42,14 @@ public class PageSavedMessaging {
         this.auditRepository = auditRepository;
     }
 
+    // 声明持久化主队列，接收成功保存页面的事件。
     @Bean
     public Queue pageSavedQueue() {
         // 声明保存事件的队列。true 表示队列是持久化的。
         return new Queue(QUEUE, true);
     }
 
+    // 声明死信交换机、队列与绑定，让无法成功消费的消息可留存排查。
     @Bean
     public Declarables pageSavedDeadLetters() {
         // 保存事件消费失败后，由这个交换机按路由键转发。
@@ -62,6 +66,7 @@ public class PageSavedMessaging {
         return new Declarables(exchange, queue, binding);
     }
 
+    // 在默认重试策略中排除无法通过重试修复的 JSON 解析异常。
     @Bean
     public RabbitListenerRetrySettingsCustomizer pageSavedRetryPolicy() {
         // JSON 解析错误是消息本身的问题，重复处理也不会成功。
@@ -69,6 +74,7 @@ public class PageSavedMessaging {
                 List.of(JacksonException.class));
     }
 
+    // 数据库事务提交后将 PageSavedEvent 序列化并投递，事务回滚时不发送。
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void publish(PageSavedEvent event) {
         try {
@@ -80,6 +86,7 @@ public class PageSavedMessaging {
         }
     }
 
+    // 监听主队列，解析消息并执行消费审计，同一 eventId 重复投递时跳过。
     @RabbitListener(queues = QUEUE)
     public void consume(
             String body,

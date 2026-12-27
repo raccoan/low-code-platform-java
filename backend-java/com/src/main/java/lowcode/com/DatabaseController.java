@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+// 数据库就绪检查：调用 MyBatis 探针验证应用实际连接的数据库。
 @RestController
 public class DatabaseController {
 

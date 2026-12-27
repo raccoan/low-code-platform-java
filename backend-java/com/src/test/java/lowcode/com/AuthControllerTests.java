@@ -43,11 +43,13 @@ class AuthControllerTests {
     private MockMvc mvc;
 
     @BeforeEach
+    // 创建经过安全过滤器的模拟 MVC 请求入口。
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();
     }
 
     @Test
+    // 验证登录失败、登录成功、Session 恢复身份以及退出。
     void authenticatesUserAndRestoresIdentityFromSession() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
         MockHttpSession session = new MockHttpSession();
@@ -97,6 +99,7 @@ class AuthControllerTests {
     @Import({SecurityConfig.class, LoginUserService.class, AuthController.class})
     static class TestConfig {
         @Bean
+        // 用固定测试用户替代数据库访问，仍使用真实密码编码器。
         UserMapper userMapper(PasswordEncoder encoder) {
             String hash = encoder.encode("test123456");
             return new UserMapper() {

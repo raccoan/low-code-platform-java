@@ -12,6 +12,7 @@ public class RegistrationService {
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
 
+    // 注入用户 Mapper 和 BCrypt 密码处理器，供注册业务使用。
     public RegistrationService(
             UserMapper userMapper,
             PasswordEncoder passwordEncoder
@@ -20,6 +21,7 @@ public class RegistrationService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    // 校验注册输入，哈希密码后写入用户表；重名由数据库唯一约束拒绝。
     public void register(String username, String password) {
 
         if (username == null ||
@@ -33,6 +35,7 @@ public class RegistrationService {
             throw new IllegalArgumentException("密码长度不符合要求");
         }
 
+        // 明文密码仅用于本次生成哈希，交给 Mapper 的是哈希字符串。
         String passwordHash = passwordEncoder.encode(password);
 
         userMapper.insertUser(username, passwordHash);

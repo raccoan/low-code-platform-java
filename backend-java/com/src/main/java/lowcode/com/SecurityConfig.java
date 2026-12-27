@@ -21,18 +21,22 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
+        // 选择本过滤器链处理的 API 路径与 HTTP 方法；历史查询、清理将在下一轮接入。
+        // 匹配的写请求同时经过默认 CSRF 校验。
         http.securityMatchers(matchers -> matchers
                 .requestMatchers("/api/auth/**", "/api/pages")
                 .requestMatchers(HttpMethod.GET, "/api/pages/{id}")
                 .requestMatchers(HttpMethod.HEAD, "/api/pages/{id}")
                 .requestMatchers(HttpMethod.PUT, "/api/pages/{id}")
+                .requestMatchers(HttpMethod.DELETE, "/api/pages/{id}")
+                .requestMatchers(HttpMethod.PATCH, "/api/pages/{id}/name")
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/versions/page/{pageId}/{version}/restore"
                 )
         );
 
-        // 登录和获取 CSRF Token 允许匿名访问，其余认证接口要求登录。
+        // 登录、注册和获取 CSRF Token 允许匿名访问；链内其他请求必须登录。
 
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(
@@ -71,6 +75,7 @@ public class SecurityConfig {
             response.setStatus(401);
         }));
 
+        // 根据上述规则创建 Spring 管理的安全过滤器链，在 Controller 前检查请求。
         return http.build();
     }
 }

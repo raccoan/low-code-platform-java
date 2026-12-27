@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 
-//处理页面业务规则，用事务协调当前页面和历史版本的写入
+// 页面业务层：处理输入校验、归属、版本冲突、事务、缓存清理及保存事件。
 
 @Service
 public class PageService {
@@ -21,6 +21,7 @@ public class PageService {
 
         private final PageSchemaValidator schemaValidator;
         private final ApplicationEventPublisher eventPublisher;
+        // 注入数据库仓库、画布校验器和事件发布器，供各业务方法调用。
         public PageService(
             PageRepository pageRepository,
             PageSchemaValidator schemaValidator,
@@ -30,12 +31,13 @@ public class PageService {
         this.eventPublisher = eventPublisher;
     }
 
-    // Vue 打开页面列表时调用。缓存未命中时才执行下面的数据库查询。
+    // 按用户 ID 缓存页面列表，缓存未命中时查询该用户的数据库记录。
     @Cacheable(cacheNames = "page-list", key = "#ownerId")
     public List<PageMeta> listPages(Long ownerId) {
         return pageRepository.findAll(ownerId);
     }
 
+    // 根据页面 ID 和所属用户查询完整画布，空结果由 Controller 返回 404。
     public Optional<PageDetail> getPage(String id,Long ownerId) {
             return pageRepository.findOwnedById(id,ownerId);
         }
@@ -50,23 +52,39 @@ public class PageService {
         return name;
     }
 
-    // 改名完成后清除页面列表缓存，使下次列表查询能读到新名称。
-    @CacheEvict(cacheNames = "page-list", allEntries = true)
+    // 校验名称，只修改当前用户拥有的页面；成功后清除该用户的列表缓存。
+    @CacheEvict(cacheNames = "page-list", key = "#ownerId")
     @Transactional
-    public String renamePage(String id, String requestedName) {
+    public String renamePage(
+            String id,
+            String requestedName,
+            Long ownerId
+    ) {
         String name = requirePageName(requestedName);
-        int changed = pageRepository.renamePage(id, name, name.toLowerCase(Locale.ROOT));
 
-        // 影响行数为 0 时，再区分「页面不存在」与「名称原本就一样」。
-        if (changed == 0 && !pageRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
+        // 规范化名称供数据库重名约束使用，更新条件同时匹配 ownerId。
+        int changed = pageRepository.renamePage(
+                id,
+                name,
+                name.toLowerCase(Locale.ROOT),
+                ownerId
+        );
+
+        // 同名可能没有改变字段；仅在所属页面不存在时返回 404。
+        if (changed == 0 &&
+                !pageRepository.existsOwnedById(id, ownerId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "页面不存在"
+            );
         }
+
         return name;
     }
 
 
     @CacheEvict(cacheNames = "page-list", key = "#ownerId")
     @Transactional
+    // 新建所属页面与 v1 历史快照，两次写入在同一事务中。
     public PageDetail createPage(PageCreateRequest request,Long ownerId){
             String name = requirePageName(request.name());
             String description = request.description() == null?"":request.description();
@@ -79,6 +97,7 @@ public class PageService {
         // 检验schema
             schemaValidator.validateDocument(request.schema());
 
+            // 后端生成页面 ID，并准备名称规范值和可存入 MySQL 的 JSON 文本。
             String pageId = UUID.randomUUID().toString().replace("-","");
             String nameKey = name.toLowerCase(Locale.ROOT);
             String schemaJson = request.schema().toString();
@@ -119,7 +138,7 @@ public class PageService {
         return expectedVersion;
     }
 
-    // 接收已确认的版本号和要保存的画布。成功后把新版本详情交回调用方。
+    // 保存修改与历史恢复共用：匹配 ID、版本、用户归属，更新画布并生成新历史。
 
     private PageDetail savePageRevision(
             String id,
@@ -141,6 +160,7 @@ public class PageService {
                 id, expectedVersion, schemaJson, ownerId
         );
 
+        // 按所属用户区分无权/不存在（404）和自己页面的版本冲突（409）。
         if (changed == 0) {
             if (pageRepository.findOwnedById(id, ownerId).isEmpty()) {
                 throw new ResponseStatusException(
@@ -154,6 +174,7 @@ public class PageService {
             );
         }
 
+        // 当前页更新成功后，同一事务写入下一版本快照。
         pageRepository.insertVersion(
                 id, expectedVersion + 1, schemaJson
         );
@@ -177,6 +198,8 @@ public class PageService {
         return pageRepository.deleteOlderVersions(pageId, current);
     }
 
+    // 判断页面存在后读取历史摘要；Optional 区分不存在与存在但无历史。
+    // 当前历史列表仍按页面 ID 查询，账号归属检查将在下一轮接入。
     public Optional<List<VersionMeta>> listVersions(String pageId){
             if (!pageRepository.existsById(pageId)){
                 return Optional.empty();
@@ -184,12 +207,12 @@ public class PageService {
             return Optional.of(pageRepository.findVersionByPageId(pageId));
     }
 
-//    针对查看版本schema 将pageId和版本号交给reposity查询 将结果返回controller
+    // 查看指定历史快照：pageId 与 version 共同定位快照，返回版本元数据及画布。
     public Optional<VersionDetail> getVersionDetail(String pageId,int version){
             return pageRepository.findVersionDetail(pageId,version);
     }
 
-//    前端页面点击恢复版本 读取历史指定画布 并保存为最新的当前版本
+    // 恢复旧画布：先锁定所属当前页，再读历史快照并追加为新的当前版本。
 
 
     @Transactional
@@ -223,21 +246,36 @@ public class PageService {
         );
     }
 
-    @CacheEvict(cacheNames = "page-list", allEntries = true)
-//    删除页面
-    public void deletePage(String pageId,Integer expectedVersion){
-            if (expectedVersion==null || expectedVersion<1){
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请提供有效版本号");
-            }
-            int deleted = pageRepository.deleteIFVersionMatches(pageId,expectedVersion);
-            if (deleted==1){
-                return;
-            }
-            if (pageRepository.findById(pageId).isEmpty()){
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"页面不存在");
-            }
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"页面已被修改，请刷新后删除");
+    // 删除页面：校验用户归属和预期版本，数据库外键级联清理历史。
+
+    @CacheEvict(cacheNames = "page-list", key = "#ownerId")
+    public void deletePage(
+            String pageId,
+            Integer expectedVersion,
+            Long ownerId
+    ) {
+        int expected = requireExpectedVersion(expectedVersion);
+
+        int deleted = pageRepository.deleteIFVersionMatches(
+                pageId, expected, ownerId
+        );
+
+        if (deleted == 1) {
+            return;
+        }
+
+        if (!pageRepository.existsOwnedById(pageId, ownerId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "页面不存在"
+            );
+        }
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "页面已被修改，请刷新后删除"
+        );
     }
+
 
 
 

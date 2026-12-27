@@ -10,15 +10,17 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
-//接收前端HTTP请求,调用Service,并决定返回的状态码和JSON
+// 页面 HTTP 接口：从请求与认证对象取参数，交给 PageService，再返回状态码及 JSON。
 
 @RestController
 @CrossOrigin(origins = "http://localhost:5173")
 public class PageController {
     private final PageService pageService;
+    // Spring 通过构造器注入页面业务服务。
     public PageController(PageService pageService){
         this.pageService = pageService;
     }
+    // Vue 打开页面列表：从认证对象取得用户 ID，只查询自己的页面摘要。
     @GetMapping("/api/pages")
     public Map<String,Object> listPages(
             @AuthenticationPrincipal LoginUser user
@@ -27,6 +29,7 @@ public class PageController {
         return Map.of("success",true,"data",pages);
     }
 
+    // 打开指定页面：结合页面 ID 与登录用户 ID 查询完整画布，无权或不存在返回 404。
     @GetMapping("/api/pages/{id}")
     public ResponseEntity<Map<String, Object>> getPage(
             @PathVariable("id") String id,
@@ -48,6 +51,7 @@ public class PageController {
         );
     }
 
+    // 创建页面：接收名称、描述和画布，以真实登录用户确定归属，成功返回 201。
     @PostMapping("/api/pages")
     public ResponseEntity<Map<String,Object>> createPage(
             @RequestBody PageCreateRequest request,
@@ -67,7 +71,7 @@ public class PageController {
 
     }
 
-    //前端页面点击保存修改 通过同一个页面id提交新画布
+    // 保存修改：传页面 ID、当前用户及预期版本，防止越权和旧版本覆盖。
     @PutMapping("/api/pages/{id}")
     public ResponseEntity<Map<String,Object>> updatePage(
             @PathVariable("id") String id,
@@ -82,7 +86,7 @@ public class PageController {
         }
     }
 
-//    前端页面打开历史版本显示 把当前页面page_id放进URL
+    // 历史列表：从路径取页面 ID，返回版本摘要；所属用户检查将在历史权限阶段接入。
     @GetMapping("/api/versions/page/{pageId}")
     public ResponseEntity<Map<String,Object>> listVersinos(
             @PathVariable("pageId") String pageId
@@ -110,7 +114,7 @@ public class PageController {
         }
     }
 
-//    查看版本schema 获得前端页面传来的pageId和version 返回对应的快照
+    // 查看历史画布：根据页面 ID 与版本号查询指定快照，供只读预览。
     @GetMapping("/api/versions/page/{pageId}/{version}")
     public ResponseEntity<Map<String,Object>> getVersionDetail(
             @PathVariable("pageId") String pageId,
@@ -125,7 +129,7 @@ public class PageController {
     }
 
 
-//    恢复历史版本 接收VUE请求
+    // 恢复历史：目标版本来自路径、预期当前版本来自正文，登录身份用于校验归属。
     @PostMapping("/api/versions/page/{pageId}/{version}/restore")
     public ResponseEntity<Map<String,Object>> restoreVersion(
             @PathVariable("pageId") String pageId,
@@ -141,14 +145,15 @@ public class PageController {
             }
         }
 
-//        删除页面
+    // 删除页面：使用路径 ID、查询参数中的预期版本号和当前用户，避免越权或误删新版。
     @DeleteMapping("/api/pages/{id}")
     public ResponseEntity<Map<String,Object>> deletePage(
             @PathVariable("id") String id,
-            @RequestParam(name = "expectedVersion",required = false) Integer expectedVersion
+            @RequestParam(name = "expectedVersion",required = false)
+            Integer expectedVersion,@AuthenticationPrincipal LoginUser user
     ){
         try{
-            pageService.deletePage(id,expectedVersion);
+            pageService.deletePage(id,expectedVersion,user.getId());
             return ResponseEntity.ok(Map.of("success",true,"message","删除成功"));
         }catch(ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode()).body(Map.of("success",false,"message",e.getReason()));
@@ -159,13 +164,15 @@ public class PageController {
     // 改名请求只接收一个 JSON 字段 name。
     public record RenamePageRequest(String name) {}
 
+    // 改名：只提交新名称，用真实用户 ID 限定更新范围，处理重名与非法名称。
     @PatchMapping("/api/pages/{id}/name")
     public ResponseEntity<Map<String, Object>> renamePage(
             @PathVariable("id") String id,
-            @RequestBody RenamePageRequest request
+            @RequestBody RenamePageRequest request,
+            @AuthenticationPrincipal LoginUser user
     ) {
         try {
-            String name = pageService.renamePage(id, request.name());
+            String name = pageService.renamePage(id, request.name(),user.getId());
             return ResponseEntity.ok(Map.of("success", true, "data", name));
         } catch (DuplicateKeyException e) {
             return ResponseEntity.status(409)

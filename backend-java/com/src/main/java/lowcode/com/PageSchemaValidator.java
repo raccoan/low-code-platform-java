@@ -13,6 +13,7 @@ import java.util.Set;
 @Component
 public class PageSchemaValidator {
 
+    // 分别限制组件树层数、整份 JSON 层数和组件数量，防止异常画布占用过多资源。
     private static final int MAX_DEPTH = 12;
 
     private static final int MAX_JSON_DEPTH = 64;
@@ -121,6 +122,7 @@ public class PageSchemaValidator {
         }
     }
 
+    // 递归检查所有 JSON 对象和数组（含 props/style 内部），防止非组件字段超深嵌套。
     private void validateJsonDepth(JsonNode schema, int depth) {
         if (depth > MAX_JSON_DEPTH) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,"JSON数据嵌套过深");

@@ -5,9 +5,10 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 import java.util.Map;
 
+// 页面和历史版本的 SQL 接口：MyBatis 创建代理，负责参数绑定、执行 SQL 与结果映射。
 @Mapper
 public interface PageVersionMapper {
-//    查页面存在
+    // 按页面 ID 判断存在，目前供待迁移权限的历史列表调用。
     @Select("""
             SELECT EXISTS(
                     SELECT 1
@@ -18,7 +19,20 @@ public interface PageVersionMapper {
             """)
     boolean existsById(@Param("pageId") String pageId);
 
-//    查历史列表
+    // 只检查页面 ID 和用户归属，无需读取画布，用于权限失败分流。
+    @Select("""
+    SELECT EXISTS (
+        SELECT 1
+        FROM lc_pages
+        WHERE id = #{pageId}
+          AND owner_id = #{ownerId}
+    )
+    """)
+    boolean existsOwnedById(
+            @Param("pageId") String pageId,
+            @Param("ownerId") Long ownerId
+    );
+    // 查询指定页面的历史摘要并按版本倒序返回，构造现有 VersionMeta。
     @Select(
             """
             SELECT id,
@@ -37,7 +51,7 @@ public interface PageVersionMapper {
     List<VersionMeta> findByPageId(@Param("pageId")String pageId);
 
 
-//    查看历史版本的schema
+    // 通过页面 ID 与版本号读取历史快照，@Results 映射时间、JSON 字符串等字段。
     @Select("""
             SELECT id,
                    version,
@@ -60,7 +74,7 @@ public interface PageVersionMapper {
             @Param("version") int version
     );
 
-//    更新当前画布，当数据库版本==前端预期版本时，才更新并升级。
+    // 页面 ID、预期版本、用户归属同一步匹配，成功才更新画布并增加 revision。
 @Update("""
     UPDATE lc_pages
     SET `schema` = #{schemaJson},
@@ -94,7 +108,7 @@ int updateSchemaIfVersionMatches(
             @Param("schemaJson") String schemaJson
     );
 
-    // ③ 读取当前页。保存成功后用于返回详情，条件更新失败后也用它判断页面是否存在。
+    // 内部按 ID 回读当前页面，并命名 pageDetailRow 供所属页面详情查询复用。
     @Select("""
         SELECT id,
                name,
@@ -117,7 +131,7 @@ int updateSchemaIfVersionMatches(
     })
     Map<String, Object> findPageById(@Param("id") String id);
 
-    // 同时根据页面 ID 与所属用户 ID 查询页面详情。
+    // 只查询属于当前用户的页面，@ResultMap 复用 pageDetailRow 的列映射。
     @Select("""
     SELECT id,
            name,
@@ -136,7 +150,7 @@ int updateSchemaIfVersionMatches(
             @Param("ownerId") Long ownerId
     );
 
-    // 查询「打开页面」弹窗所需的摘要，按创建时间倒序，同一时间按 ID 倒序。
+    // 查询指定用户的页面摘要，按创建时间倒序，同一时间按 ID 倒序。
     @Select("""
         SELECT id,
                name,
@@ -177,8 +191,7 @@ int updateSchemaIfVersionMatches(
             @Param("ownerId") Long ownerId
     );
 
-    // 锁定当前页面，串行处理同一页面的清理、保存与恢复。
-    // 锁定当前页面，供现有的旧版本清理业务使用。
+    // 当前旧版本清理入口使用的行锁，历史权限迁移后将改用所属页面锁。
     @Select("SELECT revision FROM lc_pages WHERE id = #{pageId} FOR UPDATE")
     Integer lockCurrentVersion(@Param("pageId") String pageId);
     // 只有页面属于当前用户时，才能取得该行的锁。
@@ -204,26 +217,30 @@ int updateSchemaIfVersionMatches(
             @Param("currentVersion") int currentVersion
     );
 
-    // 仅删除 ID 和预期版本都匹配的页面，返回主表实际删除的行数。
+    // ID、预期版本、所属用户均匹配才删除；外键级联清历史，返回主表影响行数。
     @Delete("""
-        DELETE FROM lc_pages
-        WHERE id = #{pageId}
-          AND revision = #{expectedVersion}
-        """)
+    DELETE FROM lc_pages
+    WHERE id = #{pageId}
+      AND revision = #{expectedVersion}
+      AND owner_id = #{ownerId}
+    """)
     int deletePageIfVersionMatches(
             @Param("pageId") String pageId,
-            @Param("expectedVersion") int expectedVersion
+            @Param("expectedVersion") int expectedVersion,
+            @Param("ownerId") Long ownerId
     );
 
-    // 按原页面 ID 更新显示名称，以及用于重名检查的规范化名称。
+    // 按 ID 与所属用户修改显示名称和规范化名称，数据库唯一约束负责重名检查。
     @Update("""
-        UPDATE lc_pages
-        SET name = #{name}, name_key = #{nameKey}
-        WHERE id = #{id}
-        """)
+    UPDATE lc_pages
+    SET name = #{name}, name_key = #{nameKey}
+    WHERE id = #{id}
+      AND owner_id = #{ownerId}
+    """)
     int renamePage(
             @Param("id") String id,
             @Param("name") String name,
-            @Param("nameKey") String nameKey
+            @Param("nameKey") String nameKey,
+            @Param("ownerId") Long ownerId
     );
 }

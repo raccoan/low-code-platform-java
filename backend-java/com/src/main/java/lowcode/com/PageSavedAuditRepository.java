@@ -3,6 +3,7 @@ package lowcode.com;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
+// 保存事件审计数据访问层：依靠数据库主键原子去重，避免重复消费写入。
 @Repository
 public class PageSavedAuditRepository {
 

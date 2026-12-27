@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+// 消费审计 SQL：将已处理的事件标识和页面版本写入审计表。
 @Mapper
 public interface PageSavedAuditMapper {
 

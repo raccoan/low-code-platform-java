@@ -35,6 +35,11 @@ async function mockBackend(page: Page) {
       pages.set(record.id, record)
       data = record
     } else if (request.method() === 'PATCH' && path.endsWith('/name')) {
+      // 【页面权限】模拟改名接口校验 CSRF Token。
+      if (request.headers()['x-csrf-token'] !== 'draft-test-token') {
+        await route.fulfill({ status: 403, json: { success: false, message: '缺少 CSRF Token' } })
+        return
+      }
       const record = pages.get(path.split('/').at(-2)!)
       const { name } = request.postDataJSON()
       if (!record) status = 404

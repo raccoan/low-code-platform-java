@@ -18,11 +18,13 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+// 页面列表 Redis 缓存配置：定义过期、JSON 读写及 Redis 故障时的处理行为。
 @Configuration
 // 对当前 Controller → Service 调用，缓存操作包在数据库事务外面。
 @EnableCaching(order = Ordered.HIGHEST_PRECEDENCE)
 public class PageCacheConfig implements CachingConfigurer {
 
+    // 创建 page-list 缓存管理器，统一配置 30 秒 TTL 及 PageMeta 列表的序列化。
     @Bean
     public RedisCacheManager pageCacheManager(RedisConnectionFactory connectionFactory) {
         var mapper = new JsonMapper();
@@ -44,6 +46,7 @@ public class PageCacheConfig implements CachingConfigurer {
                 .build();
     }
 
+    // 缓存读写异常时记录日志，避免临时 Redis 故障阻断页面业务。
     @Override
     public CacheErrorHandler errorHandler() {
         // Redis 暂时不可用时记录错误，页面读取仍可回查 MySQL。

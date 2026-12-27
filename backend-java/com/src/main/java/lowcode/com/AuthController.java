@@ -8,12 +8,13 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.Map;
 
-// 认证接口：提供当前登录身份，以及提交登录、退出请求所需的 CSRF Token。
+// 认证接口：接收注册请求、返回当前身份和 CSRF Token；登录与退出交给安全过滤器。
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     private final RegistrationService registrationService;
+    // 注入注册业务服务，将注册校验和数据库写入交给 Service。
     public AuthController(RegistrationService registrationService) {
         this.registrationService = registrationService;
     }

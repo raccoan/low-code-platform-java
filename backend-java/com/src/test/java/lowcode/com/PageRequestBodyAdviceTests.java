@@ -16,6 +16,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 
+// 验证请求体大小限制在临界值附近的行为。
 class PageRequestBodyAdviceTests {
 
     private static final int MAX_BYTES = 2 * 1024 * 1024;
@@ -40,6 +41,7 @@ class PageRequestBodyAdviceTests {
             .build();
 
     @BeforeEach
+    // 在每次测试前设置模拟登录用户，供 Controller 读取认证身份。
     void loginTestUser() {
         LoginUser user = new LoginUser(1L, "alice", "test-hash");
 
@@ -51,11 +53,13 @@ class PageRequestBodyAdviceTests {
     }
 
     @AfterEach
+    // 清理线程中的认证信息，避免影响后续用例。
     void clearTestUser() {
         SecurityContextHolder.clearContext();
     }
 
     @Test
+    // 恰好达到大小上限的请求应进入业务处理。
     void acceptsBodyAtLimit() throws Exception {
         mvc.perform(post("/api/pages")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -66,6 +70,7 @@ class PageRequestBodyAdviceTests {
     }
 
     @Test
+    // 超出上限一个字节应返回 413，并且不能调用业务层。
     void rejectsBodyOneByteOverLimit() throws Exception {
         var response = mvc.perform(post("/api/pages")
                         .contentType(MediaType.APPLICATION_JSON)

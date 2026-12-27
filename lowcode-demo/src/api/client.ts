@@ -97,13 +97,23 @@ export const api = {
         body: JSON.stringify(data),
       })
     },
-    delete: (id: string, expectedVersion: number) => request<never>('/pages/' + encodeURIComponent(id) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
-    // ID 放进路径，新名称放进 JSON 请求体。
-    rename: (id: string, name: string) =>
-      request<string>('/pages/' + encodeURIComponent(id) + '/name', {
-        method: 'PATCH',
+    // 【页面权限】删除前获取当前会话的 CSRF Token，保留旧版本检查参数。
+    async delete(id: string, expectedVersion: number) {
+      const csrf = await getCsrfToken()
+      return request<never>('/pages/' + encodeURIComponent(id) + '?expectedVersion=' + expectedVersion, {
+        method: 'DELETE', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+      })
+    },
+    // 【页面权限】改名是写操作，提交当前会话的 Token 和新名称。
+    async rename(id: string, name: string) {
+      const csrf = await getCsrfToken()
+      return request<string>('/pages/' + encodeURIComponent(id) + '/name', {
+        method: 'PATCH', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
         body: JSON.stringify({ name }),
-      }),
+      })
+    },
   },
   versions: {
     // 后端会核对页面当前版本，再返回已删除的旧快照数量。
