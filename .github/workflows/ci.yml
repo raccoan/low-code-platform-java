@@ -126,3 +126,22 @@ jobs:
       - name: Build frontend
         working-directory: lowcode-demo
         run: npm run build
+
+  # 前后端测试和构建都成功后，再验证部署所需的 Docker 镜像。
+  docker:
+    name: Docker images
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # 使用后端目录作为构建上下文，由 Dockerfile 打包 JAR 与 Java 21 运行环境。
+      - name: Build backend image
+        run: docker build --tag lowcode-backend:ci backend-java/com
+
+      # 使用前端目录的 Dockerfile 生成静态文件，并复制到 Nginx 镜像。
+      - name: Build frontend image
+        run: docker build --tag lowcode-frontend:ci lowcode-demo
