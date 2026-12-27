@@ -13,6 +13,7 @@ interface DraftDatabase extends DBSchema {
 export function createDraftRepository(databaseName = 'canvas-editor-drafts'): DraftRepository {
   let connection: Promise<IDBPDatabase<DraftDatabase>> | undefined
 
+  // 按需打开 IndexedDB，失败后允许再次尝试。
   function database() {
     if (!connection) {
       connection = openDB<DraftDatabase>(databaseName, 1, {
@@ -33,6 +34,7 @@ export function createDraftRepository(databaseName = 'canvas-editor-drafts'): Dr
   }
 
   return {
+    // 使用 scope 索引查询，并校验草稿格式。
     async list(scope) {
       const records = await (await database()).getAllFromIndex('drafts', 'by-scope', scope)
       const drafts: LocalDraft[] = []
@@ -44,11 +46,13 @@ export function createDraftRepository(databaseName = 'canvas-editor-drafts'): Dr
       }
       return { drafts: drafts.sort((a, b) => b.updatedAt - a.updatedAt), unsupportedCount }
     },
+    // 按 ID 读取草稿，并核对作用域。
     async get(id, scope) {
       const record = await (await database()).get('drafts', id)
       if (!record || record.scope !== scope) return undefined
       return localDraftSchema.parse(record)
     },
+    // 先验证草稿结构，再写入 IndexedDB。
     async put(draft) {
       const record = localDraftSchema.parse(draft)
       const db = await database()
@@ -68,6 +72,7 @@ export function createDraftRepository(databaseName = 'canvas-editor-drafts'): Dr
       await transaction.done
       return removed
     },
+    // 按作用域及可选的快照条件删除指定草稿。
     async remove(id, scope, expectedSnapshot) {
       const transaction = (await database()).transaction('drafts', 'readwrite')
       const record = await transaction.store.get(id)

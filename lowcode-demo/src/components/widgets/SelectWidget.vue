@@ -1,4 +1,4 @@
-<!-- 文件路径：src/components/widgets/SelectWidget.vue -->
+<!-- 下拉选择物料：管理选项值和可编辑的标签，并向父组件发送变化。 -->
 <template>
   <div class="select-widget" :style="widgetStyle">
     <!-- 可编辑的标题：点击可直接编辑 -->

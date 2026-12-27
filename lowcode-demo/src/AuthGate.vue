@@ -32,6 +32,7 @@ function syncRoute() {
   if (location.hash !== `#/${mode.value}`) history.replaceState(null, '', `#/${mode.value}`)
 }
 
+// 切换登录或注册页面，并同步 URL hash。
 function navigate(next: 'login' | 'register') {
   mode.value = next
   location.hash = `/${next}`
@@ -46,11 +47,13 @@ async function initialize() {
   finally { loading.value = false }
 }
 
+// 接收后端确认的身份，进入工作台。
 function authenticated(identity: CurrentUser) {
   user.value = identity
   syncRoute()
 }
 
+// 清空当前身份并回到登录页。
 function signedOut() {
   user.value = null
   navigate('login')

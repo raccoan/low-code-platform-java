@@ -1,3 +1,4 @@
+-- 页面归属迁移：新增用户外键；旧页面允许暂时没有归属，便于后续处理。
 USE lowcode_java;
 
 ALTER TABLE lc_pages

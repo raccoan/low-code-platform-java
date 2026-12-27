@@ -8,17 +8,6 @@ import java.util.Map;
 // 页面和历史版本的 SQL 接口：MyBatis 创建代理，负责参数绑定、执行 SQL 与结果映射。
 @Mapper
 public interface PageVersionMapper {
-    // 按页面 ID 判断存在，目前供待迁移权限的历史列表调用。
-    @Select("""
-            SELECT EXISTS(
-                    SELECT 1
-                FROM lc_pages
-                WHERE id = #{pageId}
-            )
-            
-            """)
-    boolean existsById(@Param("pageId") String pageId);
-
     // 只检查页面 ID 和用户归属，无需读取画布，用于权限失败分流。
     @Select("""
     SELECT EXISTS (
@@ -32,35 +21,42 @@ public interface PageVersionMapper {
             @Param("pageId") String pageId,
             @Param("ownerId") Long ownerId
     );
-    // 查询指定页面的历史摘要并按版本倒序返回，构造现有 VersionMeta。
-    @Select(
-            """
-            SELECT id,
-                   version,
-                   DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc
-            FROM lc_page_versions
-            WHERE page_id = #{pageId}
-            ORDER BY version DESC
-            """)
+    // 联表查询所属页面的历史摘要，按版本倒序构造 VersionMeta。
+    @Select("""
+    SELECT v.id,
+           v.version,
+           DATE_FORMAT(v.created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc
+    FROM lc_page_versions v
+    JOIN lc_pages p ON p.id = v.page_id
+    WHERE v.page_id = #{pageId}
+      AND p.owner_id = #{ownerId}
+    ORDER BY v.version DESC
+    """)
     @ConstructorArgs({
             @Arg(column = "id",javaType = String.class),
             @Arg(column = "version",javaType = int.class),
             @Arg(column = "created_at_utc",javaType = String.class)
 
     })
-    List<VersionMeta> findByPageId(@Param("pageId")String pageId);
+    List<VersionMeta> findByPageId(
+            @Param("pageId")String pageId,
+            @Param("ownerId")Long ownerId
+            );
 
 
-    // 通过页面 ID 与版本号读取历史快照，@Results 映射时间、JSON 字符串等字段。
+    // 联表读取所属历史快照，@Results 映射版本、时间及 JSON 字符串。
     @Select("""
-            SELECT id,
-                   version,
-                   DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') AS created_at_utc,
-                   page_id,
-                   `schema`
-                FROM lc_page_versions
-            WHERE page_id = #{pageId} AND version = #{version}
-            """)
+    SELECT v.id,
+           v.version,
+           DATE_FORMAT(v.created_at, '%Y-%m-%dT%H:%i:%sZ') AS created_at_utc,
+           v.page_id,
+           v.`schema`
+    FROM lc_page_versions v
+    JOIN lc_pages p ON p.id = v.page_id
+    WHERE v.page_id = #{pageId}
+      AND v.version = #{version}
+      AND p.owner_id = #{ownerId}
+    """)
 
     @Results({
             @Result(column = "id" ,property = "id",javaType = String.class),
@@ -71,7 +67,8 @@ public interface PageVersionMapper {
     })
     Map<String,Object> findVersionDetail(
             @Param("pageId") String pageId,
-            @Param("version") int version
+            @Param("version") int version,
+            @Param("ownerId") Long ownerId
     );
 
     // 页面 ID、预期版本、用户归属同一步匹配，成功才更新画布并增加 revision。
@@ -191,9 +188,6 @@ int updateSchemaIfVersionMatches(
             @Param("ownerId") Long ownerId
     );
 
-    // 当前旧版本清理入口使用的行锁，历史权限迁移后将改用所属页面锁。
-    @Select("SELECT revision FROM lc_pages WHERE id = #{pageId} FOR UPDATE")
-    Integer lockCurrentVersion(@Param("pageId") String pageId);
     // 只有页面属于当前用户时，才能取得该行的锁。
     @Select("""
     SELECT revision
@@ -207,14 +201,19 @@ int updateSchemaIfVersionMatches(
             @Param("ownerId") Long ownerId
     );
 
-    // 删除当前页的旧快照，保留当前版本。
+    // 只删除当前用户所属页面中低于当前版本的历史快照
     @Delete("""
-            DELETE FROM lc_page_versions
-            WHERE page_id = #{pageId} AND version < #{currentVersion}
-            """)
+    DELETE v
+    FROM lc_page_versions v
+    JOIN lc_pages p ON p.id = v.page_id
+    WHERE v.page_id = #{pageId}
+      AND v.version < #{currentVersion}
+      AND p.owner_id = #{ownerId}
+    """)
     int deleteOlderVersions(
             @Param("pageId") String pageId,
-            @Param("currentVersion") int currentVersion
+            @Param("currentVersion") int currentVersion,
+            @Param("ownerId") Long ownerId
     );
 
     // ID、预期版本、所属用户均匹配才删除；外键级联清历史，返回主表影响行数。

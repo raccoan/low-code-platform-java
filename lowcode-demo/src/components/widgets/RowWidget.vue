@@ -1,3 +1,4 @@
+<!-- 行容器：横向排列子组件并接收拖入的列或其他物料。 -->
 <template>
   <div class="row-widget" @dragover="handleDragOver" @drop="onDrop">
     <draggable

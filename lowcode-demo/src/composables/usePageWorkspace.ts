@@ -1,4 +1,4 @@
-// 【新增 2026-10-30】服务端页面/版本会话：与画布本地撤销历史分开。
+// 服务端页面工作区：管理页面读写、历史版本和编辑基线。
 import { computed, ref } from 'vue'
 import type { useEditorStore } from '../store/editor'
 import type { WorkspaceSnapshot } from '../types/workspace'
@@ -11,6 +11,7 @@ function dataOf<T>(response: ApiResponse<T>): T {
   if (response.data === undefined) throw new Error('后端未返回数据')
   return response.data
 }
+// 校验后端页面数据的版本号和画布结构，防止无效响应进入编辑器。
 function validPage(page: PageDetail) {
   if (!Number.isInteger(page.version) || page.version < 1 || !Array.isArray(page.schema)) {
     throw new Error('页面响应缺少有效版本号或画布数据，请检查后端返回的 version 和 schema')
@@ -18,6 +19,7 @@ function validPage(page: PageDetail) {
   return page
 }
 
+// 集中管理服务器页面状态、历史版本和编辑基线。
 export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) => boolean = text => window.confirm(text)) {
   const currentPage = ref<PageMeta | null>(null)
   const baseline = ref('[]')
@@ -35,15 +37,19 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
   const dirty = computed(() => fingerprint() !== baseline.value)
   let listRequest = 0, historyRequest = 0, previewRequest = 0
 
+  // 清除上一次请求的提示和冲突状态。
   function clearFeedback() { error.value = ''; success.value = ''; conflict.value = false }
+  // 记录请求失败原因，识别需重新加载的版本冲突。
   function fail(cause: unknown, mayConflict = false) {
     error.value = cause instanceof Error ? cause.message : '请求失败，请重试'
     conflict.value = mayConflict && cause instanceof ApiError && cause.status === 409
   }
+  // 记录服务器页面摘要与本次已保存画布，作为后续修改的比较基线。
   function setMeta(page: PageDetail, savedSchema = page.schema) {
     currentPage.value = { id: page.id, name: page.name, description: page.description, version: page.version, createdAt: page.createdAt, updatedAt: page.updatedAt }
     baseline.value = JSON.stringify(savedSchema)
   }
+  // 加载服务器画布并重置历史预览，使旧请求结果失效。
   function applyPage(page: PageDetail) {
     validPage(page)
     editor.loadDocument(page.schema)
@@ -68,6 +74,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
   }
   const allowDiscard = () => !dirty.value || confirmLeave('当前画布有未保存内容。继续将放弃这些内容，是否继续？')
 
+  // 向后端读取当前账号的页面列表，仅应用最近一次请求。
   async function refreshPages() {
     const ticket = ++listRequest
     listLoading.value = true
@@ -103,6 +110,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     }
   }
 
+  // 读取指定页面完整画布，先确认是否丢弃未保存修改。
   async function openPage(id: string) {
     if (busy.value || !allowDiscard()) return false
     const before = fingerprint()
@@ -116,6 +124,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } catch (cause) { fail(cause); return false } finally { busy.value = false }
   }
 
+  // 初始化空白画布和编辑基线。
   function newPage() {
     if (busy.value || !allowDiscard()) return false
     editor.loadDocument([])
@@ -127,6 +136,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     return true
   }
 
+  // 提交当前画布快照，在服务器创建新页面和初始版本。
   async function createPage(name: string, description: string) {
     if (busy.value) return false
     if (!name.trim()) { error.value = '请输入页面名称'; return false }
@@ -145,6 +155,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } catch (cause) { fail(cause); return false } finally { busy.value = false }
   }
 
+  // 提交页面 ID、画布和编辑基线版本，成功后更新版本与列表。
   async function savePage() {
     if (busy.value || !currentPage.value) return false
     busy.value = true; clearFeedback()
@@ -160,6 +171,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } catch (cause) { fail(cause, true); return false } finally { busy.value = false }
   }
 
+  // 根据已加载或列表中的版本删除页面，成功后刷新列表。
   async function removePage(record: PageMeta) {
     if (busy.value) return false
     const openedPage = currentPage.value?.id === record.id ? currentPage.value : null
@@ -193,6 +205,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } finally { busy.value = false }
   }
 
+  // 读取当前页面历史列表，忽略切页后返回的旧请求。
   async function loadVersions() {
     if (!currentPage.value) return
     const id = currentPage.value.id, ticket = ++historyRequest
@@ -204,7 +217,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     finally { if (ticket === historyRequest) versionsLoading.value = false }
   }
 
-  // 清理成功后立即移除已删除的列表项，并让正在返回的旧预览失效。
+  // 提交当前页版本清理历史；成功后刷新列表并使旧预览请求失效。
   async function clearOldVersions() {
     const page = currentPage.value
     if (!page || busy.value || versionsLoading.value) return false
@@ -220,6 +233,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     } catch (cause) { fail(cause, true); return false } finally { busy.value = false }
   }
 
+  // 读取指定历史快照供预览，不改变当前编辑画布。
   async function previewVersion(version: number) {
     if (!currentPage.value) return
     const id = currentPage.value.id, ticket = ++previewRequest
@@ -231,6 +245,7 @@ export function usePageWorkspace(editor: Editor, confirmLeave: (text: string) =>
     finally { if (ticket === previewRequest) previewLoading.value = false }
   }
 
+  // 请求将旧快照保存为新版本，再同步服务器画布与编辑基线。
   async function restoreVersion(version: number) {
     if (busy.value || !currentPage.value) return false
     if (!confirmLeave('恢复会替换当前画布（包括未保存编辑），但保留服务器历史并生成一个新版本。是否继续？')) return false

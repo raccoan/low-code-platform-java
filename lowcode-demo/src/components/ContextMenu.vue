@@ -1,3 +1,4 @@
+<!-- 画布右键菜单：提供复制、粘贴、删除、撤销和重做。 -->
 <template>
   <Teleport to="body">
     <div v-if="visible && !disabled" class="context-menu" role="menu" :style="{left:x+'px',top:y+'px'}" @click.stop @contextmenu.prevent>

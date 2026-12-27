@@ -15,6 +15,7 @@ export class ApiError extends Error {
   constructor(message: string, status: number) { super(message); this.name = 'ApiError'; this.status = status }
 }
 
+// 统一发送 API 请求并解析成功数据；HTTP 错误保留状态码供页面处理。
 async function request<T>(path: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
   const response = await fetch(BASE_URL + path, {
     ...options, headers: { 'Content-Type': 'application/json', ...options.headers },
@@ -116,9 +117,14 @@ export const api = {
     },
   },
   versions: {
-    // 后端会核对页面当前版本，再返回已删除的旧快照数量。
-    clearOlder: (pageId: string, expectedVersion: number) =>
-      request<number>('/versions/page/' + encodeURIComponent(pageId) + '?expectedVersion=' + expectedVersion, { method: 'DELETE' }),
+    // 【历史权限】清理历史是写操作，先获取当前会话的 CSRF Token，再提交页面 ID 和预期版本。
+    async clearOlder(pageId: string, expectedVersion: number) {
+      const csrf = await getCsrfToken()
+      return request<number>('/versions/page/' + encodeURIComponent(pageId) + '?expectedVersion=' + expectedVersion, {
+        method: 'DELETE', credentials: 'same-origin',
+        headers: { [csrf.headerName]: csrf.token },
+      })
+    },
     list: (pageId: string) => request<VersionMeta[]>('/versions/page/' + encodeURIComponent(pageId)),
     get: (pageId: string, version: number) => request<VersionDetail>('/versions/page/' + encodeURIComponent(pageId) + '/' + version),
     // 【写入权限】恢复历史也要写当前画布，因此同样携带 CSRF Token。

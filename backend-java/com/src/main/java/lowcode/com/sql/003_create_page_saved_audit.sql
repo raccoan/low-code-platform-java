@@ -1,3 +1,4 @@
+-- 保存事件审计表：用事件 ID 作为主键，防止重复消费产生重复记录。
 USE lowcode_java;
 
 CREATE TABLE IF NOT EXISTS lc_page_saved_audit (

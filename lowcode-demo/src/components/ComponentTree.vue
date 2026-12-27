@@ -1,5 +1,5 @@
-<!-- ComponentTree.vue -->
-<!--没搞懂  -->
+<!-- 组件树：把画布 Schema 转换为树形导航，与编辑器选中状态联动。 -->
+
 <template>
   <div class="component-tree">
     <a-tree v-if="treeData.length > 0" :tree-data="treeData" :selected-keys="selectedKeys" @select="onSelect"

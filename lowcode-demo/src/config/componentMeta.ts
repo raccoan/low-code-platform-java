@@ -1,5 +1,4 @@
-// 直接在文件内定义类型，无需导入外部文件
-// src/config/componentMeta.ts
+// 物料配置：描述每种组件的默认属性、样式和属性编辑器选项。
 // PropEditorConfig 定义了属性编辑器的配置，包括属性的 key、显示标签、编辑器类型和可选项
 export interface PropEditorConfig {
   key: string

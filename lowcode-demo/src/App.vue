@@ -1,3 +1,4 @@
+<!-- 工作台：组合编辑器、页面管理、历史版本与本地草稿功能。 -->
 <template>
   <a-config-provider :theme="editorTheme">
   <a-layout class="editor-app">
@@ -178,6 +179,7 @@ function rememberPageId(id?: string) {
 }
 watch(() => w.currentPage?.id, rememberPageId, { flush: 'sync' })
 
+// 启动时恢复当前账号上次打开的页面，并刷新页面列表。
 async function restorePageOnStartup() {
   const lastId = readLastPageId()
   const opened = lastId ? await w.openPage(lastId) : false
@@ -213,8 +215,11 @@ const versionColumns = [
   { title: '操作', key: 'action', width: 220 },
 ]
 const formatTime = (value: string) => new Date(value).toLocaleString()
+// 打开页面列表并向后端获取最新摘要。
 async function openList() { showLoadModal.value = true; await w.refreshPages() }
+// 打开历史弹窗并获取当前页面的历史版本。
 async function openVersions() { showVersionsModal.value = true; await w.loadVersions() }
+// 将当前页名称填入改名表单。
 function openRename() {
   if (!w.currentPage || w.busy) return
   renameName.value = w.currentPage.name
@@ -222,6 +227,7 @@ function openRename() {
   showRenameModal.value = true
 }
 
+// 提交改名请求；失败时保留表单并显示错误。
 async function submitRename() {
   if (!showRenameModal.value || w.busy) return
   renameError.value = ''
@@ -232,22 +238,27 @@ async function submitRename() {
   }
 }
 
+// 首次保存时创建新页面，成功后重置表单。
 async function handleSave() {
   if (await w.createPage(saveForm.name, saveForm.description)) {
     showSaveModal.value = false
     saveForm.name = ''; saveForm.description = ''
   }
 }
+// 已有页面直接保存，新页面先输入名称。
 async function saveCurrentPage() {
   if (!w.currentPage) { showSaveModal.value = true; return }
   await w.savePage()
 }
+// 从后端加载选定页面，成功后关闭列表和版本弹窗。
 async function handleLoad(id: string) {
   if (await w.openPage(id)) { showLoadModal.value = false; showVersionsModal.value = false }
 }
+// 重新加载当前页面，获取服务器最新版本。
 async function reloadCurrent() {
   if (w.currentPage) await w.openPage(w.currentPage.id)
 }
+// 将当前画布与原版本号导出为 JSON 文件，便于手动备份。
 function exportDraft() {
   const content = JSON.stringify({ name: w.currentPage?.name || '未命名页面', basedOnVersion: w.currentPage?.version, schema: editorStore.components }, null, 2)
   const url = URL.createObjectURL(new Blob([content], { type: 'application/json;charset=utf-8' }))
@@ -255,6 +266,7 @@ function exportDraft() {
   link.href = url; link.download = '低代码本地草稿.json'; link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+// 处理保存、撤销和重做快捷键，避免干扰输入框编辑。
 function handleKeydown(event: KeyboardEvent) {
   if (!event.ctrlKey && !event.metaKey) return
   const key = event.key.toLowerCase()

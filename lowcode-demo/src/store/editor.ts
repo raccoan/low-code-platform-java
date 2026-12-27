@@ -1,4 +1,4 @@
-// src/store/editor.ts
+// Pinia 编辑器 Store：管理画布组件树、选中状态、复制粘贴与本地撤销历史。
 import { defineStore } from 'pinia'
 import { nanoid } from 'nanoid'
 import type { ComponentSchema } from '../schema/components'
@@ -71,10 +71,7 @@ export const useEditorStore = defineStore('editor', {
       this.selectedId = ''
       this.copyCache = null
     },
-    // 保存当前状态到历史记录 避免重复保存相同状态 且限制历史记录长度（保留最近50步） 防抖处理 作用是：
-    // 1. 避免频繁保存导致历史记录过长
-    // 2. 避免重复保存相同状态
-    // 3. 限制历史记录长度（保留最近50步） 防止占用过多内存
+    // 防抖保存画布快照，去除重复状态并保留最近 50 步。
     saveHistory() {
       if (this._historyTimer !== null) window.clearTimeout(this._historyTimer)
       this._historyTimer = window.setTimeout(() => this.flushHistory(), 100)

@@ -1,3 +1,4 @@
+<!-- 画布区域：承接根级拖拽、组件排序及画布交互。 -->
 <template>
   <section class="canvas-workspace">
     <header class="canvas-toolbar">
@@ -42,6 +43,7 @@ const viewport = ref('desktop')
 const sizes = [{ key:'desktop',label:'桌面' },{ key:'tablet',label:'平板' },{ key:'mobile',label:'手机' }]
 const canUndo = computed(() => editorStore.historyIndex > 0 || JSON.stringify(editorStore.components) !== JSON.stringify(editorStore.history[editorStore.historyIndex]))
 const canRedo = computed(() => editorStore.historyIndex < editorStore.history.length - 1)
+// 接收根画布拖入的物料，创建新组件并加入编辑器。
 function onRootDrop(event: DragEvent) {
   event.preventDefault()
   const type = getDragType(event)
@@ -51,6 +53,7 @@ function onRootDrop(event: DragEvent) {
   editorStore.addComponent(item)
   editorStore.selectComponent(item.id)
 }
+// 将画布右键事件转交统一菜单。
 function onCanvasContextMenu(event: MouseEvent) { (window as any).__contextMenu?.(event) }
 </script>
 <style scoped>

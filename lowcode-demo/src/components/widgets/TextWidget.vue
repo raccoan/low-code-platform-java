@@ -1,3 +1,4 @@
+<!-- 文本物料：支持画布中的文本显示及内容编辑。 -->
 <template>
   <div
     class="text-widget"

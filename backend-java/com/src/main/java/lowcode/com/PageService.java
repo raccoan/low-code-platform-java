@@ -184,32 +184,31 @@ public class PageService {
                         new IllegalStateException("保存后未找到页面"));
     }
 
-    // 在同一事务中锁定页面、核对版本，再清理旧快照。
+    // 在同一事务中锁定所属页面、核对当前版本，再清理旧快照。
     @Transactional
-    public int clearOlderVersions(String pageId, Integer expectedVersion) {
+    public int clearOlderVersions(String pageId, Integer expectedVersion,Long ownerId) {
         int expected = requireExpectedVersion(expectedVersion);
-        Integer current = pageRepository.lockCurrentVersion(pageId);
+        Integer current = pageRepository.lockOwnedCurrentVersion(pageId,ownerId);
         if (current == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "页面不存在");
         }
         if (current != expected) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "页面版本已变化，请重新打开页面后再清理");
         }
-        return pageRepository.deleteOlderVersions(pageId, current);
+        return pageRepository.deleteOlderVersions(pageId, current,ownerId);
     }
 
-    // 判断页面存在后读取历史摘要；Optional 区分不存在与存在但无历史。
-    // 当前历史列表仍按页面 ID 查询，账号归属检查将在下一轮接入。
-    public Optional<List<VersionMeta>> listVersions(String pageId){
-            if (!pageRepository.existsById(pageId)){
+    // 先检查页面归属，再取历史摘要；Optional 区分无权/不存在与空历史列表。
+    public Optional<List<VersionMeta>> listVersions(String pageId,Long ownerId) {
+            if (!pageRepository.existsOwnedById(pageId,ownerId)){
                 return Optional.empty();
             }
-            return Optional.of(pageRepository.findVersionByPageId(pageId));
+            return Optional.of(pageRepository.findVersionByPageId(pageId,ownerId));
     }
 
-    // 查看指定历史快照：pageId 与 version 共同定位快照，返回版本元数据及画布。
-    public Optional<VersionDetail> getVersionDetail(String pageId,int version){
-            return pageRepository.findVersionDetail(pageId,version);
+    // 按页面 ID、版本号和用户 ID 查询所属快照，返回元数据及画布。
+    public Optional<VersionDetail> getVersionDetail(String pageId,int version,Long ownerId) {
+            return pageRepository.findVersionDetail(pageId,version,ownerId);
     }
 
     // 恢复旧画布：先锁定所属当前页，再读历史快照并追加为新的当前版本。
@@ -233,7 +232,7 @@ public class PageService {
         }
 
         VersionDetail snapshot =
-                pageRepository.findVersionDetail(pageId, version)
+                pageRepository.findVersionDetail(pageId, version,ownerId)
                         .orElseThrow(() -> new ResponseStatusException(
                                 HttpStatus.NOT_FOUND, "页面版本不存在"
                         ));

@@ -20,6 +20,8 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,6 +83,24 @@ class AuthControllerTests {
                         .header(csrf.headerName(), csrf.token()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    // 检查历史路由是否进入安全过滤器链，防止路径拼写错误造成认证遗漏。
+    @Test
+    void protectsHistoryRoutes() throws Exception {
+        String history = "/api/versions/page/page-1";
+        mvc.perform(get(history)).andExpect(status().isUnauthorized());
+        mvc.perform(get(history + "/1")).andExpect(status().isUnauthorized());
+        mvc.perform(head(history)).andExpect(status().isUnauthorized());
+        mvc.perform(head(history + "/1")).andExpect(status().isUnauthorized());
+        mvc.perform(delete(history)).andExpect(status().isForbidden());
+
+        // 即使匿名请求拿到了合法 CSRF Token，也必须先登录。
+        MockHttpSession session = new MockHttpSession();
+        Csrf csrf = getCsrf(session);
+        mvc.perform(delete(history).session(session)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isUnauthorized());
     }
 
     // 模拟浏览器从 CSRF 接口取 Token 和请求头名称。

@@ -21,7 +21,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
-        // 选择本过滤器链处理的 API 路径与 HTTP 方法；历史查询、清理将在下一轮接入。
+        // 选择认证、页面与历史 API 的安全过滤范围；HEAD 与对应 GET 使用相同的认证规则。
         // 匹配的写请求同时经过默认 CSRF 校验。
         http.securityMatchers(matchers -> matchers
                 .requestMatchers("/api/auth/**", "/api/pages")
@@ -30,6 +30,11 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/pages/{id}")
                 .requestMatchers(HttpMethod.DELETE, "/api/pages/{id}")
                 .requestMatchers(HttpMethod.PATCH, "/api/pages/{id}/name")
+                .requestMatchers(HttpMethod.GET, "/api/versions/page/{pageId}")
+                .requestMatchers(HttpMethod.HEAD, "/api/versions/page/{pageId}")
+                .requestMatchers(HttpMethod.GET, "/api/versions/page/{pageId}/{version}")
+                .requestMatchers(HttpMethod.HEAD, "/api/versions/page/{pageId}/{version}")
+                .requestMatchers(HttpMethod.DELETE, "/api/versions/page/{pageId}")
                 .requestMatchers(
                         HttpMethod.POST,
                         "/api/versions/page/{pageId}/{version}/restore"

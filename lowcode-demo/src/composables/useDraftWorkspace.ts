@@ -14,7 +14,7 @@ type DraftStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 
 interface DraftOptions {
   repository?: DraftRepository
-  /** 当前后端尚无用户体系；未来登录后应传入后端地址与用户 ID 组成的作用域。 */
+  /** 草稿作用域，登录工作台使用后端地址和当前用户 ID。 */
   scope?: string
   debounceMs?: number
   confirmLeave?: (message: string) => boolean
@@ -58,6 +58,7 @@ export function useDraftWorkspace(
     schema: editor.components,
   })
 
+  // 按当前作用域查询本地草稿列表。
   async function refreshDrafts() {
     const ticket = ++listSequence
     draftsLoading.value = true
@@ -78,6 +79,7 @@ export function useDraftWorkspace(
     }
   }
 
+  // 比较当前画布与保存基线，按顺序保存或清除本地草稿。
   async function flushDraft() {
     const current = snapshot()
     const fingerprint = JSON.stringify(current)
@@ -120,6 +122,7 @@ export function useDraftWorkspace(
     if (!disposed && initialized.value && !operation.value) return flushDraft()
   }, options.debounceMs ?? 500, { maxWait: 2000 })
 
+  // 将草稿保存安排到防抖任务，减少频繁写入。
   function scheduleSave() {
     if (!initialized.value || operation.value || disposed) return
     draftStatus.value = 'pending'
@@ -132,6 +135,7 @@ export function useDraftWorkspace(
     { deep: true, flush: 'post' },
   )
 
+  // 创建独立草稿会话 ID，重置此会话的保存状态。
   function startSession() {
     activeId.value = nanoid()
     createdAt = Date.now()
@@ -141,6 +145,7 @@ export function useDraftWorkspace(
   }
 
   type Action = 'navigate' | 'save' | 'create' | 'delete' | 'restore' | 'rename' | 'clearHistory'
+  // 在服务器操作前后保存本地草稿，并根据操作结果更新会话。
   async function runAction(action: () => boolean | Promise<boolean>, kind: Action) {
     if (busy.value) return false
     operation.value = true
@@ -169,6 +174,7 @@ export function useDraftWorkspace(
     }
   }
 
+  // 读取当前作用域的草稿，并核对原页面版本后恢复到画布。
   async function recoverDraft(id: string) {
     if (busy.value) return false
     if (workspace.dirty.value && !confirmLeave('恢复草稿将替换当前画布。当前修改会先尝试保存为本地草稿，是否继续？')) return false
@@ -219,6 +225,7 @@ export function useDraftWorkspace(
     } finally { operation.value = false }
   }
 
+  // 删除当前账号选中的非活动草稿并刷新列表。
   async function deleteDraft(id: string) {
     if (busy.value || id === activeId.value) return false
     try {
@@ -230,6 +237,7 @@ export function useDraftWorkspace(
     }
   }
 
+  // 批量删除已确认的本地草稿，保留正在编辑的会话。
   async function clearDrafts() {
     if (busy.value || draftsLoading.value) return false
     // drafts 已排除当前编辑会话。确认和删除使用同一份列表快照。

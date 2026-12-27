@@ -116,26 +116,16 @@ public int updateSchemaIFVersionMatches(
 
 
 
-//    通过主键查询页面是否存在
-    public boolean existsById(String pageId){
-       return pageVersionMapper.existsById(pageId);
-    }
-
 //    查询所属用户页面是否存在
 public boolean existsOwnedById(String pageId, Long ownerId) {
     return pageVersionMapper.existsOwnedById(pageId, ownerId);
 }
-    // 由持有事务的 Service 调用，行锁会一直持有到事务结束。
-    public Integer lockCurrentVersion(String pageId) {
-        return pageVersionMapper.lockCurrentVersion(pageId);
+    // 按页面 ID、用户 ID 删除低于当前版本的历史快照，返回删除数量。
+    public int deleteOlderVersions(String pageId, int currentVersion,Long ownerId) {
+        return pageVersionMapper.deleteOlderVersions(pageId, currentVersion,ownerId);
     }
 
-    // 按页面 ID 删除低于当前版本的历史快照，返回实际删除数量。
-    public int deleteOlderVersions(String pageId, int currentVersion) {
-        return pageVersionMapper.deleteOlderVersions(pageId, currentVersion);
-    }
-
-    // 锁定所属当前页并返回当前版本；无权或不存在返回 null，供恢复事务使用。
+    // 锁定所属当前页并返回当前版本；无权或不存在返回 null，供恢复和清理事务使用。
     public Integer lockOwnedCurrentVersion(
             String pageId,
             Long ownerId
@@ -145,14 +135,14 @@ public boolean existsOwnedById(String pageId, Long ownerId) {
         );
     }
 
-    // 查询页面的历史版本，最新版本在前。
-    public List<VersionMeta> findVersionByPageId(String pageId){
-        return pageVersionMapper.findByPageId(pageId);
+    // 查询用户所属页面的历史版本，最新版本在前。
+    public List<VersionMeta> findVersionByPageId(String pageId,Long ownerId){
+        return pageVersionMapper.findByPageId(pageId,ownerId);
     }
 
-    // 按页面 ID 与版本读历史快照，解析 JSON 文本并构造 VersionDetail。
-public Optional<VersionDetail> findVersionDetail(String pageId,int version) {
-    Map<String,Object> row = pageVersionMapper.findVersionDetail(pageId,version);
+    // 按页面 ID、版本和用户查询历史快照，解析 JSON 并构造 VersionDetail。
+public Optional<VersionDetail> findVersionDetail(String pageId,int version,Long ownerId) {
+    Map<String,Object> row = pageVersionMapper.findVersionDetail(pageId,version,ownerId);
     if (row==null){
             return Optional.empty();
         }

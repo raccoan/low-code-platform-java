@@ -1,3 +1,4 @@
+<!-- 本地草稿恢复面板：展示状态、恢复与删除入口。 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { LocalDraft } from '../drafts/schema'

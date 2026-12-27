@@ -5,12 +5,50 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Optional;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.*;
 
 class PageServiceUpdateTests {
+
+    // 模拟两个账号，验证历史查询与清理只使用认证用户的 ID。
+    @Test
+    void historyAccessRequiresOwnershipAndCurrentVersion() {
+        PageRepository repository = mock(PageRepository.class);
+        PageService service = new PageService(repository, new PageSchemaValidator(), event -> {});
+        VersionMeta version = new VersionMeta("version-1", 1, "2026-12-27T00:00:00Z");
+        VersionDetail detail = new VersionDetail("version-1", 1,
+                "2026-12-27T00:00:00Z", "page-1", new JsonMapper().readTree("[]"));
+
+        when(repository.existsOwnedById("page-1", 1L)).thenReturn(true);
+        when(repository.findVersionByPageId("page-1", 1L)).thenReturn(List.of(version));
+        when(repository.findVersionDetail("page-1", 1, 1L)).thenReturn(Optional.of(detail));
+        when(repository.findVersionDetail("page-1", 1, 2L)).thenReturn(Optional.empty());
+        when(repository.lockOwnedCurrentVersion("page-1", 1L)).thenReturn(3);
+        // MyBatis 查询不到所属页面时返回 null，显式模拟该返回值。
+        when(repository.lockOwnedCurrentVersion("page-1", 2L)).thenReturn(null);
+        when(repository.deleteOlderVersions("page-1", 3, 1L)).thenReturn(2);
+
+        assertEquals(List.of(version), service.listVersions("page-1", 1L).orElseThrow());
+        assertEquals(detail, service.getVersionDetail("page-1", 1, 1L).orElseThrow());
+        assertTrue(service.listVersions("page-1", 2L).isEmpty());
+        assertTrue(service.getVersionDetail("page-1", 1, 2L).isEmpty());
+        verify(repository, never()).findVersionByPageId("page-1", 2L);
+
+        // 非所属用户与旧版本请求都不能进入删除 SQL。
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> service.clearOlderVersions("page-1", 3, 2L)).getStatusCode().value());
+        assertEquals(409, assertThrows(ResponseStatusException.class,
+                () -> service.clearOlderVersions("page-1", 2, 1L)).getStatusCode().value());
+        verify(repository, never()).deleteOlderVersions(anyString(), anyInt(), anyLong());
+
+        assertEquals(2, service.clearOlderVersions("page-1", 3, 1L));
+        verify(repository).deleteOlderVersions("page-1", 3, 1L);
+    }
 
     @Test
     void rejectsStaleSaveWithoutInsertingVersion() {

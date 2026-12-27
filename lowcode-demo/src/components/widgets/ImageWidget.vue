@@ -1,3 +1,4 @@
+<!-- 图片物料：按 Schema 配置显示图片及样式。 -->
 <template>
   <div class="image-widget" 
     :style="style">

@@ -221,25 +221,30 @@ function clientSetup(status = 200, result = ok({})) {
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, context)
   return { ...context.exports, calls }
 }
-test('API保存、恢复、删除和改名准确传入参数与CSRF Token', async () => {
+test('API保存、恢复、删除、改名和清理历史准确传入参数与CSRF Token', async () => {
   const { api, calls } = clientSetup()
   await api.pages.update('p/1', { schema: [], expectedVersion: 3 })
   await api.versions.restore('p/1', 1, 3)
   await api.pages.delete('p/1', 3)
   await api.pages.rename('p/1', 'new-name')
-  // 【写入权限】四项写请求均获取 Token，保存、恢复和删除仍使用原 expectedVersion。
+  await api.versions.clearOlder('p/1', 3)
+  // 【写入权限】五项写请求均获取 Token，需要版本保护的操作保留 expectedVersion。
   const writes = calls.filter(call => !call.url.endsWith('/auth/csrf'))
-  assert.equal(calls.filter(call => call.url.endsWith('/auth/csrf')).length, 4)
+  assert.equal(calls.filter(call => call.url.endsWith('/auth/csrf')).length, 5)
   assert.equal(writes[0].options.headers['X-CSRF-TOKEN'], 'test-token')
   assert.equal(writes[1].options.headers['X-CSRF-TOKEN'], 'test-token')
   assert.equal(writes[2].options.headers['X-CSRF-TOKEN'], 'test-token')
   assert.equal(writes[3].options.headers['X-CSRF-TOKEN'], 'test-token')
+  assert.equal(writes[4].options.headers['X-CSRF-TOKEN'], 'test-token')
   assert.equal(JSON.parse(writes[0].options.body).expectedVersion, 3)
   assert.equal(JSON.parse(writes[1].options.body).expectedVersion, 3)
   assert.match(writes[0].url, /p%2F1$/)
   assert.match(writes[2].url, /expectedVersion=3$/)
   assert.match(writes[3].url, /p%2F1\/name$/)
   assert.equal(JSON.parse(writes[3].options.body).name, 'new-name')
+  assert.match(writes[4].url, /\/versions\/page\/p%2F1\?expectedVersion=3$/)
+  assert.equal(writes[4].options.method, 'DELETE')
+  assert.equal(writes[4].options.credentials, 'same-origin')
 })
 test('API将409保留成有状态码的异常', async () => {
   const { api } = clientSetup(409, { success: false, message: '页面已被修改' })

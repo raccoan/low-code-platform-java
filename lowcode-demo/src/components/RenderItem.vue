@@ -1,3 +1,4 @@
+<!-- 组件渲染入口：根据 Schema 渲染物料并将编辑事件写回 Store。 -->
 <template>
   <div class="render-item" :class="{ active: isSelected }" :data-component-id="item.id" :data-component-type="item.type" @click.stop="select"
     @contextmenu.prevent.stop="showContextMenu">
@@ -45,6 +46,7 @@ const computedStyle = computed(() => {
   return baseStyle
 })
 
+// 将该组件设置为编辑器当前选中项。
 const select = () => {
   editorStore.selectComponent(props.item.id)
 }
@@ -57,12 +59,14 @@ const handleValueUpdate = (val: string | boolean) => {
   editorStore.components = [...editorStore.components]
   editorStore.saveHistory()
 }
+// 接收物料标签编辑事件并同步到画布数据。
 const handleLabelUpdate = (val: string) => {
   props.item.props.label = val
   // 触发响应式更新
   editorStore.components = [...editorStore.components]
   editorStore.saveHistory()
 }
+// 接收文本编辑结果并记录本地撤销历史。
 const handleTextUpdate = (val: string) => {
   props.item.props.text = val
   // 触发响应式更新

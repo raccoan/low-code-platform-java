@@ -1,3 +1,4 @@
+<!-- 图表物料：将 Schema 中的图表配置转换为 ECharts 选项。 -->
 <template>
   <div ref="chartRef" class="chart-widget" :style="{ width: '100%', height: '300px' }"></div>
 </template>
@@ -79,6 +80,7 @@ const getChartOption = () => {
   }
 }
 
+// 创建 ECharts 实例，并根据组件配置绘制图表。
 const initChart = () => {
   // 初始化图表实例 并设置图表配置 作用是：
   // 1. 初始化图表实例

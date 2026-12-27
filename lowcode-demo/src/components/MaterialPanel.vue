@@ -1,3 +1,4 @@
+<!-- 物料面板：展示可创建组件，支持拖拽和点击添加。 -->
 <template>
   <section class="materials-panel">
     <header class="panel-heading"><div><small>BUILD YOUR PAGE</small><h2>组件资源</h2></div><span class="count">{{ materials.length }}</span></header>
@@ -36,6 +37,7 @@ const materials: { type: ComponentType; label: string; english: string; symbol: 
   { type:'chart', label:'图表', english:'Chart', symbol:'▥' },
 ]
 const filtered = computed(() => materials.filter(item => (item.label + item.english + item.type).toLowerCase().includes(search.value.trim().toLowerCase())))
+// 设置物料拖拽数据，供画布或容器接收。
 function handleDragStart(event: DragEvent, type: ComponentType) { onDragStart(type).setData(event) }
 // 【新增 2026-10-30】点击/键盘也能添加，降低必须拖拽的操作门槛。
 function addMaterial(type: ComponentType) {

@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import type { ComponentSchema, ComponentType } from '../schema/components'
 
+// 根据组件类型生成带唯一 ID 和默认属性的组件 Schema。
 export function createComponent(type: ComponentType): ComponentSchema {
   const id = nanoid()
 

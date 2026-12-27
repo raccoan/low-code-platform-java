@@ -1,3 +1,4 @@
+<!-- 属性面板：根据选中组件的元数据展示属性与样式编辑器。 -->
 <template>
   <div class="props-panel">
     <header class="property-heading"><div><small>MAKE IT YOURS</small><h2>属性检查器</h2></div><span class="property-dot"></span></header>

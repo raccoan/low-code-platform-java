@@ -86,12 +86,13 @@ public class PageController {
         }
     }
 
-    // 历史列表：从路径取页面 ID，返回版本摘要；所属用户检查将在历史权限阶段接入。
+    // 历史列表：从路径取页面 ID，从认证对象取用户 ID，返回所属页面的版本摘要。
     @GetMapping("/api/versions/page/{pageId}")
     public ResponseEntity<Map<String,Object>> listVersinos(
-            @PathVariable("pageId") String pageId
+            @PathVariable("pageId") String pageId,
+            @AuthenticationPrincipal LoginUser user
             ){
-        Optional<List<VersionMeta>> versions = pageService.listVersions(pageId);
+        Optional<List<VersionMeta>> versions = pageService.listVersions(pageId,user.getId());
         if (versions.isEmpty()){
             return ResponseEntity.status(404).body(Map.of("success",false,"message","页面不存在"));
         }
@@ -99,14 +100,17 @@ public class PageController {
 
     }
 
-    // 按客户端打开的版本清理当前页面的旧历史，返回实际删除数量。
+    // 按认证用户及客户端打开的版本清理所属页面的旧历史，返回删除数量。
     @DeleteMapping("/api/versions/page/{pageId}")
     public ResponseEntity<Map<String, Object>> clearOlderVersions(
             @PathVariable("pageId") String pageId,
-            @RequestParam(name = "expectedVersion", required = false) Integer expectedVersion
+            @RequestParam(name = "expectedVersion", required = false)
+            Integer expectedVersion,
+            @AuthenticationPrincipal LoginUser user
+
     ) {
         try {
-            int deleted = pageService.clearOlderVersions(pageId, expectedVersion);
+            int deleted = pageService.clearOlderVersions(pageId, expectedVersion,user.getId());
             return ResponseEntity.ok(Map.of("success", true, "data", deleted));
         } catch (ResponseStatusException e) {
             return ResponseEntity.status(e.getStatusCode())
@@ -114,13 +118,14 @@ public class PageController {
         }
     }
 
-    // 查看历史画布：根据页面 ID 与版本号查询指定快照，供只读预览。
+    // 查看历史画布：根据页面 ID、版本号和登录用户 ID 查询快照，供只读预览。
     @GetMapping("/api/versions/page/{pageId}/{version}")
     public ResponseEntity<Map<String,Object>> getVersionDetail(
             @PathVariable("pageId") String pageId,
-            @PathVariable("version") int version
+            @PathVariable("version") int version,
+            @AuthenticationPrincipal LoginUser user
     ){
-        Optional<VersionDetail> detail = pageService.getVersionDetail(pageId,version);
+        Optional<VersionDetail> detail = pageService.getVersionDetail(pageId,version,user.getId());
         if (detail.isEmpty()){
             return ResponseEntity.status(404).body(Map.of("success",false,"message","页面版本不存在"));
         }

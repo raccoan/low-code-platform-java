@@ -1,3 +1,4 @@
+<!-- 按钮物料：根据 Schema 属性渲染按钮。 -->
 <template>
   <a-button
     :type="type"

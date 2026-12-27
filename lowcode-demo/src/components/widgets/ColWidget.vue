@@ -1,3 +1,4 @@
+<!-- 列容器：渲染子组件并处理容器内部的拖拽。 -->
 <template>
   <div class="col-widget" @dragover="handleDragOver" @drop="onDrop">
     <draggable

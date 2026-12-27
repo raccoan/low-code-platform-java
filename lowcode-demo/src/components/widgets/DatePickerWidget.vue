@@ -1,3 +1,4 @@
+<!-- 日期物料：展示日期选择并将选择结果交给父组件。 -->
 <template>
   <div :style="style" class="date-picker-widget">
     <a-date-picker

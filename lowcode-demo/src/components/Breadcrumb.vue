@@ -1,3 +1,4 @@
+<!-- 组件路径导航：显示当前组件的祖先路径并支持选中。 -->
 <template>
   <div class="breadcrumb">
     <span v-if="!path.length" class="breadcrumb-empty">页面 / 未选择组件</span>
@@ -22,6 +23,7 @@ const path = computed(() => {
   return editorStore.getComponentPath(id)
 })
 
+// 通过面包屑选择祖先组件，联动属性面板。
 const select = (id: string) => {
   editorStore.selectComponent(id)
 }
