@@ -20,11 +20,24 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.Cache;
+import org.springframework.data.redis.cache.RedisCacheManager;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 // 启动完整 Spring Boot 应用，使用随机端口进行真实 HTTP 测试。
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class PageOwnershipIntegrationTests {
     // 用于 Java 对象与 JSON 数据之间的转换。
     private final JsonMapper jsonMapper = new JsonMapper();
+
+    // 注入项目实际使用的 Redis 缓存管理器，用于验证缓存数据。
+    @Autowired
+    private RedisCacheManager cacheManager;
 
     // 获取测试期间 Spring Boot 实际使用的端口。
     @LocalServerPort
@@ -216,5 +229,209 @@ class PageOwnershipIntegrationTests {
 
         // B 的 Session 仍然有效。
         get(clientB, "/api/auth/me", 200);
+    }
+
+    // 检查当前用户只能获取自己的测试页面。
+    private void assertPageList(
+            HttpClient client,
+            String expectedPageId,
+            int expectedVersion
+    ) throws Exception {
+
+        JsonNode pages = get(client, "/api/pages", 200)
+                .get("data");
+
+        assertEquals(1, pages.size());
+
+        JsonNode page = pages.get(0);
+
+        assertEquals(expectedPageId, page.get("id").asText());
+        assertEquals(expectedVersion, page.get("version").asInt());
+    }
+
+    // 根据用户 ID 读取 Redis 缓存，并检查缓存中的页面数据。
+    private void assertCachedPage(
+            Cache cache,
+            long ownerId,
+            String expectedPageId,
+            int expectedVersion
+    ) {
+        Cache.ValueWrapper wrapper = cache.get(ownerId);
+
+        // 缓存查询应当命中。
+        assertNotNull(wrapper);
+
+        // 从缓存包装对象中取出实际保存的页面列表。
+        List<?> pages = (List<?>) wrapper.get();
+
+        assertNotNull(pages);
+        assertEquals(1, pages.size());
+
+        PageMeta page = (PageMeta) pages.get(0);
+
+        assertEquals(expectedPageId, page.id());
+        assertEquals(expectedVersion, page.version());
+    }
+
+    // 验证页面归属、缓存隔离和版本冲突保护。
+    @Test
+    void isolatesPagesAndRedisCache() throws Exception {
+
+        HttpClient clientA = createClient();
+        HttpClient clientB = createClient();
+
+        String suffix = UUID.randomUUID()
+                .toString()
+                .replace("-", "");
+
+        long ownerA = registerAndLogin(
+                clientA, "owner_a_" + suffix
+        );
+
+        long ownerB = registerAndLogin(
+                clientB, "owner_b_" + suffix
+        );
+
+        assertNotEquals(ownerA, ownerB);
+
+        // 两个账号分别创建页面，初始画布为空。
+        String createBody = jsonMapper.writeValueAsString(
+                Map.of(
+                        "name", "ownership-test-" + suffix,
+                        "description", "",
+                        "schema", List.of()
+                )
+        );
+
+        JsonNode pageA = write(
+                clientA, "POST", "/api/pages",
+                createBody, "application/json", 201
+        ).get("data");
+
+        JsonNode pageB = write(
+                clientB, "POST", "/api/pages",
+                createBody, "application/json", 201
+        ).get("data");
+
+        String pageIdA = pageA.get("id").asText();
+        String pageIdB = pageB.get("id").asText();
+
+        assertNotEquals(pageIdA, pageIdB);
+
+        // 两个账号分别查询列表，使各自的数据进入 Redis。
+        assertPageList(clientA, pageIdA, 1);
+        assertPageList(clientB, pageIdB, 1);
+
+        Cache cache = cacheManager.getCache("page-list");
+        assertNotNull(cache);
+
+        // 验证 Redis 中的实际缓存按用户隔离。
+        assertCachedPage(cache, ownerA, pageIdA, 1);
+        assertCachedPage(cache, ownerB, pageIdB, 1);
+
+        // A 正常查看自己的页面。
+        String pathA = "/api/pages/" + pageIdA;
+
+        assertEquals(
+                pageIdA,
+                get(clientA, pathA, 200)
+                        .get("data").get("id").asText()
+        );
+
+        // A 正常修改自己的画布。
+        String updateBody = jsonMapper.writeValueAsString(
+                Map.of(
+                        "expectedVersion", 1,
+                        "schema", List.of(
+                                Map.of(
+                                        "id", "text-1",
+                                        "type", "text",
+                                        "props", Map.of(
+                                                "text", "Saved by A"
+                                        )
+                                )
+                        )
+                )
+        );
+
+        JsonNode saved = write(
+                clientA, "PUT", pathA,
+                updateBody, "application/json", 200
+        ).get("data");
+
+        assertEquals(2, saved.get("version").asInt());
+
+        // A 保存后，只清除 A 的缓存。
+        assertNull(cache.get(ownerA));
+
+        // B 的缓存仍然存在，内容保持不变。
+        assertCachedPage(cache, ownerB, pageIdB, 1);
+
+        // A 再次读取页面列表，缓存应重建为 v2。
+        assertPageList(clientA, pageIdA, 2);
+        assertCachedPage(cache, ownerA, pageIdA, 2);
+
+        // B 尝试查看 A 的页面，应返回 404。
+        get(clientB, pathA, 404);
+
+        // B 使用正确的当前版本号尝试修改 A 的页面。
+        String forbiddenBody = jsonMapper.writeValueAsString(
+                Map.of(
+                        "expectedVersion", 2,
+                        "schema", List.of()
+                )
+        );
+
+        write(
+                clientB, "PUT", pathA,
+                forbiddenBody, "application/json", 404
+        );
+
+        // B 尝试删除 A 的页面，应返回 404。
+        write(
+                clientB, "DELETE",
+                pathA + "?expectedVersion=2",
+                "", "application/json", 404
+        );
+
+        // A 使用已经过期的 v1 再次保存，应返回 409。
+        String staleBody = jsonMapper.writeValueAsString(
+                Map.of(
+                        "expectedVersion", 1,
+                        "schema", List.of()
+                )
+        );
+
+        write(
+                clientA, "PUT", pathA,
+                staleBody, "application/json", 409
+        );
+
+        // 确认越权及旧版本请求均未改变 A 的页面。
+        JsonNode current = get(clientA, pathA, 200)
+                .get("data");
+
+        assertEquals(2, current.get("version").asInt());
+
+        assertEquals(
+                "Saved by A",
+                current.get("schema").get(0)
+                        .get("props").get("text").asText()
+        );
+
+        // 验证失败的保存请求没有额外生成历史版本。
+        JsonNode history = get(
+                clientA,
+                "/api/versions/page/" + pageIdA,
+                200
+        ).get("data");
+
+        assertEquals(2, history.size());
+        assertEquals(2, history.get(0).get("version").asInt());
+        assertEquals(1, history.get(1).get("version").asInt());
+
+        // 最后确认两个账号仍然只能获取自己的页面。
+        assertPageList(clientA, pageIdA, 2);
+        assertPageList(clientB, pageIdB, 1);
     }
 }
