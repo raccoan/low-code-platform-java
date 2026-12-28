@@ -1,13 +1,40 @@
 # 低代码页面设计平台 · Java 版
 
-一个基于 Vue 和 Spring Boot 的低代码页面设计平台，支持拖拽编辑、页面保存、历史版本查看和恢复。项目通过 Docker Compose 启动前端、后端、MySQL、Redis 和 RabbitMQ。
+一个基于 Vue 3 和 Spring Boot 的低代码页面设计平台，支持拖拽编辑、账号登录、独立页面管理、历史版本查看和恢复。项目通过 Docker Compose 启动前端、后端、MySQL、Redis 和 RabbitMQ，使用 GitHub Actions 自动化验证测试与构建。
 
 ## 项目功能
 
 - **画布编辑与校验**。前端生成画布 JSON，后端在保存前校验组件结构、嵌套深度和请求体大小。
+- **用户认证与权限隔离**。支持注册、登录、退出，BCrypt 保存密码哈希，Session 确认身份，CSRF 保护写请求；页面及历史版本按所属用户授权。同一用户的页面名称唯一，不同用户可以使用相同名称。
 - **页面版本管理**。保存和删除时检查客户端持有的版本号。旧版本提交会返回 `409`，避免覆盖其他标签页已经保存的内容。恢复历史会生成一个新版本，保留已有历史。
-- **页面列表缓存**。使用 Redis 缓存页面列表，有效期为 30 秒。新增、删除、修改和恢复成功后，旧列表缓存失效。
+- **页面列表缓存**。使用 Redis 按用户 ID 缓存页面列表，有效期为 30 秒。新增、删除、改名、保存和恢复成功后，所属用户的旧列表缓存失效。
 - **页面保存事件**。保存修改的 MySQL 事务提交后，后端尝试向 RabbitMQ 发送事件。消费者按 `eventId` 去重，将成功处理的事件写入 MySQL 审计表。消费失败可有限重试，无法解析的 JSON 跳过重试，最终被拒绝的消息进入死信队列。
+
+## 技术栈与架构
+
+| 层次 | 技术及职责 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Pinia、Vite；画布编辑、API 调用、本地草稿恢复 |
+| 后端 | Java 21、Spring Boot 4.0.10、Spring MVC、Spring Security；接口、认证、业务规则 |
+| 数据访问 | MyBatis、MySQL 8.4；页面、版本、用户和审计记录 |
+| 缓存与消息 | Redis 7.4、RabbitMQ 4.2；按账号缓存列表、保存事件消费 |
+| 部署与验证 | Docker Compose、Nginx、GitHub Actions；本地启动、自动测试、镜像构建 |
+
+```mermaid
+flowchart LR
+    Vue[Vue 工作台] --> Nginx[Nginx /api 代理]
+    Nginx --> Security[Spring Security]
+    Security --> Controller[Controller]
+    Controller --> Service[Service]
+    Service --> Redis[(Redis 用户缓存)]
+    Service --> Repository[Repository / MyBatis]
+    Repository --> MySQL[(MySQL)]
+    Service --> RabbitMQ[RabbitMQ 保存事件]
+    RabbitMQ --> Audit[审计消费者]
+    Audit --> MySQL
+```
+
+Controller 从 HTTP 请求和认证对象获取页面 ID、版本号、用户 ID 等参数，Service 负责业务、事务和权限规则，Repository 负责调用 Mapper 并转换数据。Mapper 使用参数化 SQL 查询或修改对应用户的记录。
 
 ## 本地启动
 
@@ -50,6 +77,8 @@ docker --context desktop-linux compose ps
 | RabbitMQ 管理页 | `http://localhost:15672` |
 | Navicat 的 MySQL 连接 | 主机 `127.0.0.1`，端口 `3307`，用户名 `lowcode_app`，数据库 `lowcode_java` |
 
+首次使用时打开 Vue 页面设计器，注册账号后登录，即可创建和管理自己的页面。退出后浏览器返回登录页。
+
 ## MySQL 建表
 
 使用空数据卷首次启动时，MySQL 容器会执行 `backend-java/com/src/main/java/lowcode/com/sql/` 中的建表脚本。
@@ -59,8 +88,32 @@ docker --context desktop-linux compose ps
 | `001_create_pages.sql` | 创建页面表 |
 | `002_create_page_versions.sql` | 创建历史版本表 |
 | `003_create_page_saved_audit.sql` | 创建消息消费审计表，按 `event_id` 主键去重 |
+| `004_create-users.sql` | 创建用户表，保存唯一用户名和密码哈希 |
+| `005_add_page_owner.sql` | 为页面增加用户归属外键 |
+| `006_require_page_owner.sql` | 将页面归属字段设为非空 |
+| `007_scope_page_name_to_owner.sql` | 建立用户 ID 与规范化页面名称的联合唯一索引 |
 
-已有 MySQL 数据卷时，重启容器不会重新执行初始化脚本。若缺少审计表，在 Navicat 打开连接到 **3307** 的 `lowcode_java`，新建查询并执行 `003_create_page_saved_audit.sql`。
+已有 MySQL 数据卷时，重启容器不会重新执行初始化脚本。根据实际数据库结构按顺序补执行缺少的迁移；执行 `006` 前，需要明确旧页面归属并确认 `owner_id IS NULL` 的记录数为零。可在 Navicat 中连接 **3307** 的 `lowcode_java` 执行迁移，并保留现有数据卷。
+
+## 认证与页面 API
+
+登录使用表单格式，注册及页面写入使用 JSON（删除和清理接口通过查询参数传递 `expectedVersion`）。先获取 `/api/auth/csrf` 返回的 `headerName` 与 `token`，登录请求携带该请求头；后续用同一会话 Cookie 访问接口，写操作重新获取当前 CSRF Token。`/api/auth/me` 返回后端确认的用户身份。
+
+| 方法及路径 | 功能 |
+| --- | --- |
+| `POST /api/auth/register` | 注册 |
+| `GET /api/auth/csrf` | 获取当前会话的 CSRF Token |
+| `POST /api/auth/login`、`POST /api/auth/logout` | 登录、退出 |
+| `GET /api/auth/me` | 查询当前用户 |
+| `GET /api/pages`、`POST /api/pages` | 列表、创建 |
+| `GET /api/pages/{id}`、`PUT /api/pages/{id}`、`DELETE /api/pages/{id}` | 详情、保存、删除 |
+| `PATCH /api/pages/{id}/name` | 改名 |
+| `GET /api/versions/page/{pageId}` | 历史版本列表 |
+| `GET /api/versions/page/{pageId}/{version}` | 历史版本详情 |
+| `POST /api/versions/page/{pageId}/{version}/restore` | 恢复旧快照为新的当前版本 |
+| `DELETE /api/versions/page/{pageId}` | 清理旧快照，保留当前版本 |
+
+认证后的页面和历史接口使用 Session 中的用户 ID 筛选所属页面。常见返回状态：`401` 未登录，`403` CSRF 校验失败，`404` 页面或历史不存在或无权访问，`409` 版本冲突或同一用户重名。历史恢复和清理同时校验归属及客户端预期版本。
 
 ## RabbitMQ 死信策略
 
@@ -105,6 +158,21 @@ docker --context desktop-linux compose logs --tail 100 backend |
 
 预期看到一条该页面的 `version=2` 消费记录。最后使用同一个账号登录 Vue 页面设计器，点「打开页面」，确认列表里能找到这张测试页。
 
+### 自动化测试与 CI
+
+- `AuthControllerTests` 验证认证、Session、CSRF 和历史接口的匿名访问限制。
+- `PageServiceUpdateTests` 验证保存冲突以及历史读取、清理的归属规则。
+- `PageOwnershipIntegrationTests` 启动真实 Spring Boot HTTP 服务，验证匿名访问、双账号会话、页面权限、Redis 缓存隔离及版本冲突。
+- 前端 `npm test` 验证编辑器、页面工作区、API 请求及本地草稿；`npm run build` 执行 TypeScript 检查与生产构建。
+
+GitHub Actions 工作流位于 `.github/workflows/ci.yml`，推送 `main`、面向 `main` 的 PR 或手动触发时运行：
+
+1. 后端使用 Java 21、Maven Wrapper 和临时 MySQL、Redis、RabbitMQ，初始化全部 SQL 后执行 `bash ./mvnw -B verify`。
+2. 前端使用 Node.js 24，执行 `npm ci`、`npm test`、`npm run build`。
+3. 前两个任务成功后，分别验证后端与前端 Docker 镜像构建。
+
+打开 [GitHub Actions](https://github.com/raccoan/low-code-platform-java/actions) 查看三个任务的日志及状态。集成测试会注册独立测试账号并写入测试页面，建议使用 CI 的临时数据库与缓存环境执行。
+
 ### 常见排查
 
 - **8080 已被占用**。先执行 `docker --context desktop-linux compose ps`，确认 Docker 后端是否已经占用 `8080`。使用 Docker 运行项目时，通过容器访问后端即可。
@@ -119,6 +187,10 @@ docker --context desktop-linux compose logs --tail 100 backend |
 | Vue 编辑器 | `lowcode-demo/src/` |
 | 前端构建与 API 转发 | `lowcode-demo/Dockerfile`、`lowcode-demo/nginx.conf` |
 | Java 后端 | `backend-java/com/src/main/java/lowcode/com/` |
+| 认证与注册 | `SecurityConfig.java`、`AuthController.java`、`RegistrationService.java`、`LoginUserService.java`、`UserMapper.java`（均位于上述 Java 后端目录） |
+| 页面业务与数据访问 | `PageController.java`、`PageService.java`、`PageRepository.java`、`PageVersionMapper.java`（均位于上述 Java 后端目录） |
+| 双用户集成测试 | `backend-java/com/src/test/java/lowcode/com/PageOwnershipIntegrationTests.java` |
+| CI 工作流 | `.github/workflows/ci.yml` |
 | 后端镜像 | `backend-java/com/Dockerfile` |
 | 画布校验 | `backend-java/com/src/main/java/lowcode/com/PageSchemaValidator.java` |
 | 缓存配置 | `backend-java/com/src/main/java/lowcode/com/PageCacheConfig.java` |
