@@ -433,5 +433,114 @@ class PageOwnershipIntegrationTests {
         // 最后确认两个账号仍然只能获取自己的页面。
         assertPageList(clientA, pageIdA, 2);
         assertPageList(clientB, pageIdB, 1);
+
+        // 当前页面已经保存至 v2，历史记录包含 v1 和 v2。
+        String historyPath = "/api/versions/page/" + pageIdA;
+
+// B 查询 A 的历史列表，应被拒绝。
+        get(clientB, historyPath, 404);
+
+// B 查询 A 的 v1 历史画布，应被拒绝。
+        get(clientB, historyPath + "/1", 404);
+
+// B 使用正确的当前版本号，尝试恢复 A 的历史版本。
+        String restoreBody = jsonMapper.writeValueAsString(
+                Map.of("expectedVersion", 2)
+        );
+
+        write(
+                clientB, "POST",
+                historyPath + "/1/restore",
+                restoreBody, "application/json", 404
+        );
+
+// B 尝试清理 A 的旧版本，应被拒绝。
+        write(
+                clientB, "DELETE",
+                historyPath + "?expectedVersion=2",
+                "", "application/json", 404
+        );
+
+// 确认上述越权操作没有改变 A 的页面与历史。
+        assertEquals(
+                current,
+                get(clientA, pathA, 200).get("data")
+        );
+
+        assertEquals(
+                history,
+                get(clientA, historyPath, 200).get("data")
+        );
+
+        // A 可以读取自己的 v1 历史快照。
+        JsonNode oldSnapshot = get(
+                clientA, historyPath + "/1", 200
+        ).get("data");
+
+// A 使用过期的当前版本尝试恢复，应返回 409。
+        String staleRestoreBody = jsonMapper.writeValueAsString(
+                Map.of("expectedVersion", 1)
+        );
+
+        write(
+                clientA, "POST",
+                historyPath + "/1/restore",
+                staleRestoreBody, "application/json", 409
+        );
+
+// A 使用正确的当前版本恢复 v1，生成新的 v3。
+        JsonNode restored = write(
+                clientA, "POST",
+                historyPath + "/1/restore",
+                restoreBody, "application/json", 200
+        ).get("data");
+
+        assertEquals(3, restored.get("version").asInt());
+
+// 恢复后的画布应当等于 v1 的历史画布。
+        assertEquals(
+                oldSnapshot.get("schema"),
+                restored.get("schema")
+        );
+
+// 验证恢复操作保留已有历史版本。
+        JsonNode restoredHistory = get(
+                clientA, historyPath, 200
+        ).get("data");
+
+        assertEquals(3, restoredHistory.size());
+        assertEquals(3, restoredHistory.get(0).get("version").asInt());
+        assertEquals(2, restoredHistory.get(1).get("version").asInt());
+        assertEquals(1, restoredHistory.get(2).get("version").asInt());
+
+        // 当前版本已经是 v3，使用 v2 清理应返回 409。
+        write(
+                clientA, "DELETE",
+                historyPath + "?expectedVersion=2",
+                "", "application/json", 409
+        );
+
+// 使用正确版本清理，应删除 v1 和 v2。
+        JsonNode cleared = write(
+                clientA, "DELETE",
+                historyPath + "?expectedVersion=3",
+                "", "application/json", 200
+        ).get("data");
+
+        assertEquals(2, cleared.asInt());
+
+// 清理后必须保留当前版本 v3。
+        JsonNode remainingHistory = get(
+                clientA, historyPath, 200
+        ).get("data");
+
+        assertEquals(1, remainingHistory.size());
+        assertEquals(3, remainingHistory.get(0).get("version").asInt());
+
+// 两个账号的页面列表仍然相互隔离。
+        assertPageList(clientA, pageIdA, 3);
+        assertPageList(clientB, pageIdB, 1);
     }
+
+
 }
